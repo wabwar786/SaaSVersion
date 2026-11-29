@@ -3942,6 +3942,24 @@ case 'sa-business-activate':needSuper();$d=body();$tid=(string)($d['tenant_id']?
  $effExp=$newExp!==''?$newExp:$curExp;
  if($effExp!=='' && substr($effExp,0,10) < date('Y-m-d'))
    fail('This subscription expired on '.substr($effExp,0,10).'. Give a new expiry date (or use Renew) — otherwise the customer stays blocked.');$p->prepare("UPDATE tenants SET status='ACTIVE',updated_at=NOW(6) WHERE id=?")->execute([$tid]);$p->prepare("UPDATE tenant_subscriptions SET status='ACTIVE',updated_at=NOW(6) WHERE tenant_id=? AND status='SUSPENDED'")->execute([$tid]);$exp=trim((string)($d['expiry_date']??''));if($exp!==''){$p->prepare("UPDATE tenant_subscriptions SET expiry_date=?,updated_at=NOW(6) WHERE tenant_id=? ORDER BY created_at DESC LIMIT 1")->execute([$exp,$tid]);}ok(['message'=>'Business activated.']);
+/* V217 — aik hotel ka menu doosre hotel mein copy (sirf restaurant).
+   Source sirf parha jata hai; MenuCopy dekhein. */
+case 'sa-menu-copy-sources':needSuper();
+ ok(['sites'=>\Aio\Services\MenuCopy::sources()]);
+
+case 'sa-menu-copy-preview':needSuper();$d=body();
+ try{ ok(['preview'=>\Aio\Services\MenuCopy::preview((string)($d['from_site']??''),(string)($d['to_site']??''))]); }
+ catch(Throwable $e){ fail($e->getMessage()); }
+
+case 'sa-menu-copy-run':needSuper();$d=body();
+ try{
+   $r=\Aio\Services\MenuCopy::copy((string)($d['from_site']??''),(string)($d['to_site']??''),!empty($d['pictures']));
+   $q=DB::pdo()->prepare("SELECT tenant_id FROM sites WHERE id=?");$q->execute([(string)$d['to_site']]);
+   \Aio\Services\AdminData::audit((string)(Platform::superUser()['email']??'super'),(string)$q->fetchColumn(),'MENU_COPY',
+     'from '.$r['from'].': '.$r['categories_new'].' categories, '.$r['items_new'].' items, '.$r['items_skipped'].' skipped');
+   ok(['result'=>$r]);
+ }catch(Throwable $e){ fail($e->getMessage()); }
+
 case 'sa-demo-list':needSuper();
  /* Kaunse business types ka demo pehle se maujood hai. UI isi se
     batata hai ke kis par "Create" aur kis par "Open" dikhana hai. */

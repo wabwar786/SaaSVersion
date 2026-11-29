@@ -1002,6 +1002,8 @@ async function loadBiz(){
       /* V160 — owner ka mobile portal, per property. */
       +'<button class="btn sm" onclick="bizOwnerApp(\'' + b.id + '\')">Owner app</button>'
       +'<button class="btn sm" onclick="bizWa(\'' + b.id + '\')">WhatsApp</button>'
+      /* V217 — doosre hotel ka menu is hotel mein copy (sirf restaurant). */
+      +((b.industry_code||'')==='RESTAURANT'?'<button class="btn sm" onclick="bizMenuCopy(\'' + b.id + '\')">Copy menu</button>':'')
       +'<button class="btn sm" onclick="bizToggle(\'' + b.id + '\',' + (susp?1:0) + ')">'+(susp?'Activate':'Suspend')+'</button>'
       +'</div></td></tr>';
   }).join(''):'<tr><td colspan="6" class="muted">No businesses yet</td></tr>';
@@ -1104,6 +1106,58 @@ async function checkHealth(){
 }
 
 /* ===================== BUSINESS ACTIONS (existing) ===================== */
+/* ============================================================
+   V217 — COPY MENU. Kisi bhi restaurant ka menu (categories, items,
+   rates, sizes, tasweerein) is hotel mein. Source sirf parha jata hai;
+   is hotel mein usi naam ka item ho to wo chhor diya jata hai.
+   ============================================================ */
+async function bizMenuCopy(id){
+  const b=(window.__bizRows||[]).find(function(x){return x.id===id})||{};
+  const r=await api('sa-menu-copy-sources');
+  if(!r.ok){toast(r.message||'Failed');return}
+  const all=r.sites||[];
+  const mine=all.filter(function(s){return s.tenant_id===id});
+  const others=all.filter(function(s){return s.tenant_id!==id||mine.length>1});
+  if(!mine.length){toast('This business has no branch yet');return}
+  function opt(s){return '<option value="'+esc(s.site_id)+'">'+esc(s.tenant_name)+(s.site_name?' — '+esc(s.site_name):'')
+    +' ('+s.items+' items)</option>'}
+  const ov=sModal('<h3>Copy menu — '+esc(b.name||'')+'</h3>'
+    +'<p class="muted">Categories, items, rates and sizes are copied into this hotel. The other hotel is not changed.</p>'
+    +'<div style="margin-top:14px"><label>Copy from hotel</label><select id="mcFrom"><option value="">-- choose hotel --</option>'
+      +others.map(opt).join('')+'</select></div>'
+    +(mine.length>1?'<div style="margin-top:10px"><label>Into branch</label><select id="mcTo">'+mine.map(opt).join('')+'</select></div>'
+                   :'<input type="hidden" id="mcTo" value="'+esc(mine[0].site_id)+'">')
+    +'<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:500"><input type="checkbox" id="mcPic" checked style="width:auto"> Copy item pictures</label>'
+    +'<div id="mcPrev" class="muted" style="margin-top:12px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;min-height:22px">Choose a hotel to see what will be copied.</div>'
+    +'<p class="muted" style="margin-top:8px;font-size:12px">Not copied: recipes / stock links and department printers — set these in the new hotel.</p>'
+    +'<div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" id="mcGo" disabled>Copy</button></div>');
+  const from=ov.querySelector('#mcFrom'),to=ov.querySelector('#mcTo'),go=ov.querySelector('#mcGo'),pv=ov.querySelector('#mcPrev');
+  async function preview(){
+    go.disabled=true;
+    if(!from.value){pv.textContent='Choose a hotel to see what will be copied.';return}
+    pv.textContent='Checking…';
+    const p=await api('sa-menu-copy-preview',{from_site:from.value,to_site:to.value});
+    if(!p.ok){pv.textContent=p.message||'Failed';return}
+    const x=p.preview;
+    pv.innerHTML='<b>'+x.categories_new+'</b> new categories'+(x.categories_existing?' ('+x.categories_existing+' already here)':'')
+      +', <b>'+x.items_new+'</b> items'+(x.variants_new?', '+x.variants_new+' sizes':'')+' will be copied.'
+      +(x.items_skipped?'<br>'+x.items_skipped+' items already exist here and will be skipped'
+        +(x.skipped_names.length?': '+esc(x.skipped_names.slice(0,5).join(', '))+(x.items_skipped>5?'…':''):'')+'.':'');
+    go.disabled=!x.items_new&&!x.categories_new;
+  }
+  from.onchange=preview; if(to.tagName==='SELECT')to.onchange=preview;
+  go.onclick=async function(){
+    if(!confirm('Copy the menu into '+(b.name||'this hotel')+'?'))return;
+    go.disabled=true;go.textContent='Copying…';
+    const c=await api('sa-menu-copy-run',{from_site:from.value,to_site:to.value,pictures:ov.querySelector('#mcPic').checked?1:0});
+    go.textContent='Copy';
+    if(!c.ok){toast(c.message||'Failed');go.disabled=false;return}
+    const x=c.result;
+    toast('Menu copied: '+x.categories_new+' categories, '+x.items_new+' items'+(x.items_skipped?' ('+x.items_skipped+' skipped)':''));
+    ov.remove();
+  };
+}
+
 async function bizBrand(id){
   const b=(window.__bizRows||[]).find(function(x){return x.id===id})||{};
   const ov=sModal('<h3>Branding — '+(b.name||'')+'</h3><p class="muted">Name, logo and colours — applied to the login screen and the whole app.</p>'
@@ -2652,4 +2706,4 @@ function showCreated(b){
 </body>
 </html>
 
-<!-- build: V153 build 2026-10-12 -->
+<!-- build: V217 build 2026-11-29 -->
