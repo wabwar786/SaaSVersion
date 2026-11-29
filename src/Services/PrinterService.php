@@ -442,6 +442,8 @@ final class PrinterService
         $pr = self::printerFor($role);
         if (!$pr) return ['direct' => false, 'printed' => false, 'reason' => 'NO_PRINTER', 'message' => 'No '.\strtolower($role === 'PREBILL' ? 'pre-bill' : 'bill').' printer set in Printers / Devices'];
         if (!self::canDirect()) return ['direct' => false, 'printed' => false, 'reason' => 'CLOUD', 'printer' => $pr['name'], 'message' => 'Direct printing works on the shop PC'];
+        if (\trim((string)($pr['ip_address'] ?? '')) === '' && \trim((string)($pr['windows_name'] ?? '')) === '')
+            return ['direct' => false, 'printed' => false, 'reason' => 'NO_ADDRESS', 'printer' => $pr['name'], 'message' => $pr['name'].' has no IP address or USB name'];
         $bytes = \str_repeat(self::escpos($lines, (int)($pr['paper_width_mm'] ?? 80) ?: 80), \max(1, \min(3, $copies)));
         [$ok, $msg] = self::deliver($pr, $bytes);
         try {
@@ -511,7 +513,8 @@ final class PrinterService
             $claim->execute([$j['id']]);
             if ($claim->rowCount() !== 1) continue;
             $k = self::kotLines((string)$j['reference_id']) ?: ['printer' => (string)$j['name'], 'lines' => \explode("\n", (string)$j['payload_text'])];
-            if ($direct && $j['pid']) {
+            /* V215 — printer bina address (IP / USB naam) ke: parchi counter (browser) chhapega */
+            if ($direct && $j['pid'] && (\trim((string)$j['ip_address']) !== '' || \trim((string)$j['windows_name']) !== '')) {
                 [$ok, $msg] = self::deliver(['name' => $j['name'], 'ip_address' => $j['ip_address'], 'port_no' => $j['port_no'], 'windows_name' => $j['windows_name']],
                                             self::escpos($k['lines'], (int)($j['paper_width_mm'] ?? 80) ?: 80));
                 $done->execute([$ok ? 'PRINTED' : 'FAILED', \mb_substr($msg, 0, 250), $j['id']]);
@@ -520,8 +523,12 @@ final class PrinterService
                 $slips[] = ['id' => $j['id'], 'printer' => $k['printer'], 'lines' => $k['lines']];
             }
         }
-        return ['direct' => $direct, 'results' => $res, 'slips' => $slips] + self::kitchenStatus();
+        /* V215 — kitne jobs bane (koi aur — kitchen-poll — pehle utha le to bhi counter dobara na chhape) */
+        $c = $p->prepare("SELECT COUNT(*) FROM printer_jobs pj JOIN kitchen_tickets kt ON kt.id=pj.reference_id
+                           WHERE kt.order_id=? AND pj.site_id=? AND pj.reference_type='KITCHEN_TICKET' AND pj.queued_at>=?");
+        $c->execute([$orderId, site_id(), $since]);
+        return ['direct' => $direct, 'results' => $res, 'slips' => $slips, 'jobs' => (int)$c->fetchColumn()] + self::kitchenStatus();
     }
 }
 
-// build: V214 build 2026-11-29
+// build: V215 build 2026-11-29

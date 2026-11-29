@@ -2190,7 +2190,7 @@ function linesHtml(L){
 function kotPrinted(kp){
   if(!kp||kp.error) return false;
   var res=kp.results||[], slips=kp.slips||[];
-  if(!res.length&&!slips.length) return false;
+  if(!res.length&&!slips.length){ if(kp.jobs>0){toast('KOT sent to the kitchen printers');return true;} return false; }   /* V215 */
   if(slips.length){
     var d=document.createElement('div');
     d.innerHTML=slips.map(function(j){return '<div style="page-break-after:always">'+linesHtml(j.lines)+'</div>'}).join('');
@@ -2203,6 +2203,22 @@ function kotPrinted(kp){
   var n=(kp.failed||0)+(kp.waiting||0), b=$('#kpBadge');
   if(b){ b.classList.toggle('hide',!n); var c=$('#kpCount'); if(c)c.textContent=n; }
   return true;
+}
+/* V215 — printer set na ho tab bhi KOT department (menu category) wise:
+   har category ka alag page = thermal printer par alag kati hui parchi. */
+function printKotByDept(delta,kinfo){
+  var groups=[], by={};
+  delta.forEach(function(l){
+    var p=BOOT.products.find(function(x){return x.id===l.id}), c=(p&&p.cat)||'Kitchen';
+    if(!by[c]){by[c]=[];groups.push(c)} by[c].push(l);
+  });
+  if(groups.length<=1){ printNode(slipNode('KOT',delta,Object.assign({},kinfo,{dept:groups[0]||''}))); return; }
+  var d=document.createElement('div');
+  d.innerHTML=groups.map(function(c,i){
+    return '<div style="'+(i<groups.length-1?'page-break-after:always;break-after:page':'')+'">'+slipHtml('KOT',by[c],Object.assign({},kinfo,{dept:c}))+'</div>';
+  }).join('');
+  printNode(d);
+  toast('KOT: '+groups.length+' slips \u2014 '+groups.join(' \u00b7 '));
 }
 /* Bill / pre-bill ki lines (wahi jo kaghaz ke bill par hain) */
 function slipLines(kind,lines,info){
@@ -2278,7 +2294,7 @@ function sendKot(autoPrint){
   cart.forEach(function(l){l.sentQty=l.qty});
   renderCart();
   var kinfo={running:wasRunning};
-  if(autoPrint){ if(!kotPrinted(r.kot_print)) printNode(slipNode('KOT',delta,kinfo)); }
+  if(autoPrint){ if(!kotPrinted(r.kot_print)) printKotByDept(delta,kinfo); }
   else { slipPreview('KOT',delta,kinfo); toast('KOT sent - only naye '+delta.length+' item(s)'); }
 }
 $('#kotBtn').onclick=function(){sendKot(true)};
@@ -2422,7 +2438,8 @@ function slipHtml(kind,lines,info){
   if(kind==='KOT'){
     /* SIMPLE KOT: restaurant detail nahi. Sirf type, new/running, time, items. */
     var isRunning=info&&typeof info.running!=='undefined'?!!info.running:cart.some(function(l){return l.sentQty>0});
-    head='<div class="kotType">'+esc(((info&&info.mode)||mode).toUpperCase())
+    head=(info&&info.dept?'<div class="kotType" style="border-bottom:2px solid #000;margin-bottom:3px">'+esc(String(info.dept).toUpperCase())+'</div>':'')   /* V215 — department */
+      +'<div class="kotType">'+esc(((info&&info.mode)||mode).toUpperCase())
       +((info&&info.table)||curTable?(' - '+esc((info&&info.table)||curTable)):'')+'</div>'
       +'<div class="kotTag">'+(isRunning?'RUNNING ORDER':'NEW ORDER')+'</div>'
       +'<div class="c">Bill #'+esc(billShow((info&&info.billNo)||billNo))+'</div>'
@@ -4184,4 +4201,4 @@ boot();
 <script src="/item_dialog.js?b=v19"></script>
 </body>
 </html>
-<!-- build: V214 build 2026-11-29 -->
+<!-- build: V215 build 2026-11-29 -->
