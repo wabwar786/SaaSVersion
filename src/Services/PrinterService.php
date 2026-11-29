@@ -114,10 +114,10 @@ final class PrinterService
         $ip   = (string)($p['ip_address'] ?? '');
         $port = (int)($p['port_no'] ?? 0) ?: self::DEFAULT_PORT;
 
-        if (strtoupper((string)($p['connection_type'] ?? '')) === 'WINDOWS' && $ip === '') {
-            return ['ok' => false, 'message' =>
-                'This printer is set to a Windows printer name, not a network address. '
-                . 'Test print from the POS screen instead, or set its IP address to test from here.'];
+        if ($ip === '' && trim((string)($p['windows_name'] ?? '')) !== '') {
+            /* V214 — USB printer (Windows share): shop PC se seedha */
+            [$ok, $msg] = self::sendWindows(trim((string)$p['windows_name']), self::escposTest($p), (string)$p['name']);
+            return ['ok' => $ok, 'message' => $msg];
         }
 
         $chk = self::check($ip, $port);
@@ -297,6 +297,231 @@ final class PrinterService
                              WHERE kt.order_id=? AND pj.site_id=? AND pj.status='PENDING' AND pj.reference_type='KITCHEN_TICKET' AND pj.queued_at >= ?")
           ->execute([$orderId, site_id(), $since]);
     }
+
+    /* ================================================================
+       V214 — SEEDHA PRINT (PREVIEW KE BAGHAIR) + DEPARTMENT-WISE KOT.
+
+       Settings (site_settings group 'print', har branch ki apni):
+         bill_printer            — close bill ki raseed
+         prebill_printer         — payment se pehle ka bill ('' = bill wala)
+         kitchen_default_printer — jin categories ka printer set nahi
+         bill_copies             — 1 ya 2
+       Seedha print sirf shop PC (offline node) se hota hai: wahi dukan ke
+       network / USB printer tak pohanchta hai. Cloud par POS browser se
+       chhapta hai (pehle jaisa).
+       Network printer: ESC/POS, port 9100. USB printer: Windows par
+       share kiya hua printer, `copy /b` se raw bytes.
+       ================================================================ */
+    public const SETTING_KEYS = ['bill_printer', 'prebill_printer', 'kitchen_default_printer', 'bill_copies'];
+
+    public static function canDirect(): bool { return (string)cfg('app.role') !== 'cloud'; }
+
+    public static function printSettings(): array
+    {
+        $o = [];
+        foreach (self::SETTING_KEYS as $k) $o[$k] = (string)(SiteSetting::one('print', $k, $k === 'bill_copies' ? '1' : '') ?? '');
+        $o['bill_copies'] = (string)\max(1, \min(3, (int)$o['bill_copies']));
+        return $o;
+    }
+
+    public static function savePrintSettings(array $d): array
+    {
+        foreach (self::SETTING_KEYS as $k) {
+            if (!\array_key_exists($k, $d)) continue;
+            $v = \trim((string)$d[$k]);
+            if ($k === 'bill_copies') $v = (string)\max(1, \min(3, (int)$v));
+            elseif ($v !== '' && !self::printer($v)) throw new \RuntimeException('Printer not found');
+            SiteSetting::put('print', $k, $v);
+        }
+        return self::printSettings();
+    }
+
+    public static function printer(string $id): ?array
+    {
+        if ($id === '') return null;
+        $q = DB::pdo()->prepare("SELECT id,name,connection_type,ip_address,port_no,windows_name,paper_width_mm,station_code
+                                   FROM printers WHERE id=? AND tenant_id=? AND site_id=? AND deleted_at IS NULL AND is_active=1");
+        $q->execute([$id, tenant_id(), site_id()]);
+        return $q->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    /** Printer for a role: BILL / PREBILL / KITCHEN. */
+    public static function printerFor(string $role): ?array
+    {
+        $s = self::printSettings();
+        if ($role === 'PREBILL') return self::printer($s['prebill_printer']) ?: self::printer($s['bill_printer']);
+        if ($role === 'KITCHEN') return self::printer($s['kitchen_default_printer']);
+        return self::printer($s['bill_printer']);
+    }
+
+    /** Raw bytes to a printer row. @return array{0:bool,1:string} */
+    public static function deliver(array $pr, string $bytes): array
+    {
+        $ip = \trim((string)($pr['ip_address'] ?? ''));
+        $win = \trim((string)($pr['windows_name'] ?? ''));
+        if ($ip !== '') {
+            $port = (int)($pr['port_no'] ?? 0) ?: self::DEFAULT_PORT;
+            $key = \md5($ip.':'.$port);
+            if (\is_file(self::deadFile($key)) && (\time() - (int)@\filemtime(self::deadFile($key))) < 20) return [false, $pr['name'].' ('.$ip.') is not reachable'];
+            $errno = 0; $errstr = '';
+            $sock = @\fsockopen($ip, $port, $errno, $errstr, 1.5);
+            if (!$sock) { @\touch(self::deadFile($key)); return [false, $pr['name'].' ('.$ip.') is not reachable']; }
+            \stream_set_timeout($sock, 3);
+            $ok = @\fwrite($sock, $bytes) === \strlen($bytes);
+            @\fclose($sock);
+            if ($ok) @\unlink(self::deadFile($key));
+            return [$ok, $ok ? 'Printed on '.$pr['name'] : 'Could not send to '.$pr['name']];
+        }
+        if ($win !== '') return self::sendWindows($win, $bytes, (string)$pr['name']);
+        return [false, $pr['name'].' has no IP address or Windows printer name'];
+    }
+
+    /** USB printer shared in Windows ("Kitchen1" or \\PC\Kitchen1): raw copy. */
+    public static function sendWindows(string $share, string $bytes, string $label = ''): array
+    {
+        if (\PHP_OS_FAMILY !== 'Windows') return [false, ($label ?: $share).': USB / Windows printers print only from the shop PC'];
+        $target = \str_starts_with($share, '\\\\') ? $share : '\\\\localhost\\'.$share;
+        if (!\preg_match('/^\\\\\\\\[A-Za-z0-9._\-]+\\\\[^"\/:*?<>|]+$/', $target)) return [false, 'Windows printer name is not valid'];
+        $tmp = \tempnam(\sys_get_temp_dir(), 'prn');
+        \file_put_contents($tmp, $bytes);
+        $out = []; $rc = 1;
+        @\exec('copy /b '.\escapeshellarg($tmp).' '.\escapeshellarg($target).' 2>&1', $out, $rc);
+        @\unlink($tmp);
+        return [$rc === 0, $rc === 0 ? 'Printed on '.($label ?: $share) : ($label ?: $share).' did not accept the print ('.\trim(\implode(' ', $out)).')'];
+    }
+
+    /**
+     * ESC/POS from simple lines. Each line: {t, a:L|C|R, b:bold, h:big,
+     * lr:[left,right], sep:1, qr:'data', feed:n}. Width 48 chars (80 mm) or 32 (58 mm).
+     */
+    public static function escpos(array $lines, int $paperMm = 80): string
+    {
+        $W = $paperMm <= 58 ? 32 : 48;
+        $E = "\x1b"; $G = "\x1d";
+        $o = $E.'@'.$E.'t'."\x00";
+        $asc = function ($t) {
+            $t = (string)$t;
+            $r = @\iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $t);
+            return $r === false ? \preg_replace('/[^\x20-\x7E]/', '?', $t) : \preg_replace('/[^\x20-\x7E]/', '', $r);
+        };
+        foreach ($lines as $l) {
+            if (!\is_array($l)) $l = ['t' => (string)$l];
+            if (!empty($l['sep'])) { $o .= $E.'a'."\x00".\str_repeat('-', $W)."\n"; continue; }
+            if (!empty($l['feed'])) { $o .= \str_repeat("\n", \max(1, \min(8, (int)$l['feed']))); continue; }
+            if (isset($l['qr']) && $l['qr'] !== '') {
+                $d = $asc($l['qr']); $n = \strlen($d) + 3;
+                $o .= $E.'a'."\x01"
+                    .$G.'(k'."\x04\x00\x31\x41\x32\x00"
+                    .$G.'(k'."\x03\x00\x31\x43\x05"
+                    .$G.'(k'."\x03\x00\x31\x45\x31"
+                    .$G.'(k'.\chr($n % 256).\chr(\intdiv($n, 256))."\x31\x50\x30".$d
+                    .$G.'(k'."\x03\x00\x31\x51\x30"."\n";
+                continue;
+            }
+            $big = !empty($l['h']); $w = $big ? \intdiv($W, 2) : $W;
+            $o .= $E.'E'.(!empty($l['b']) ? "\x01" : "\x00").$G.'!'.($big ? "\x11" : "\x00");
+            if (isset($l['lr'])) {
+                $L = $asc($l['lr'][0] ?? ''); $R = $asc($l['lr'][1] ?? '');
+                $room = \max(1, $w - \strlen($R) - 1);
+                foreach (\explode("\n", \wordwrap($L === '' ? ' ' : $L, $room, "\n", true)) as $i => $part)
+                    $o .= $E.'a'."\x00".($i === 0 ? \str_pad($part, $w - \strlen($R)).$R : $part)."\n";
+            } else {
+                $a = ['L' => "\x00", 'C' => "\x01", 'R' => "\x02"][$l['a'] ?? 'L'] ?? "\x00";
+                $t = $asc($l['t'] ?? '');
+                $o .= $E.'a'.$a;
+                foreach (\explode("\n", \wordwrap($t, $w, "\n", true)) as $chunk) $o .= $chunk."\n";
+            }
+        }
+        $o .= $E.'E'."\x00".$G.'!'."\x00".$E.'a'."\x00"."\n\n\n\n".$G.'V'."\x42\x00";
+        return $o;
+    }
+
+    /** Print lines on a role printer (BILL / PREBILL). */
+    public static function printLines(string $role, array $lines, int $copies = 1, string $ref = ''): array
+    {
+        $pr = self::printerFor($role);
+        if (!$pr) return ['direct' => false, 'printed' => false, 'reason' => 'NO_PRINTER', 'message' => 'No '.\strtolower($role === 'PREBILL' ? 'pre-bill' : 'bill').' printer set in Printers / Devices'];
+        if (!self::canDirect()) return ['direct' => false, 'printed' => false, 'reason' => 'CLOUD', 'printer' => $pr['name'], 'message' => 'Direct printing works on the shop PC'];
+        $bytes = \str_repeat(self::escpos($lines, (int)($pr['paper_width_mm'] ?? 80) ?: 80), \max(1, \min(3, $copies)));
+        [$ok, $msg] = self::deliver($pr, $bytes);
+        try {
+            DB::pdo()->prepare("INSERT INTO printer_jobs(id,tenant_id,site_id,printer_id,job_type,reference_type,reference_id,payload_text,status,printed_at,last_error)
+                                VALUES(?,?,?,?,?,?,?,?,?,NOW(6),?)")
+              ->execute([uuid(), tenant_id(), site_id(), $pr['id'], $role, 'BILL', $ref ?: null, \mb_substr(\implode("\n", \array_map(fn($l) => \is_array($l) ? (isset($l['lr']) ? \implode('  ', $l['lr']) : ($l['t'] ?? '')) : (string)$l, $lines)), 0, 4000),
+                         $ok ? 'PRINTED' : 'FAILED', \mb_substr($msg, 0, 250)]);
+        } catch (\Throwable $e) {}
+        return ['direct' => true, 'printed' => $ok, 'printer' => $pr['name'], 'message' => $msg];
+    }
+
+    /** Kitchen slip lines for one ticket (department = its printer). */
+    public static function kotLines(string $ticketId): ?array
+    {
+        $p = DB::pdo();
+        $q = $p->prepare("SELECT kt.ticket_no, kt.sent_at, kt.order_id, pr.name printer, o.bill_no, o.service_mode, o.order_source,
+                                 COALESCE(dt.display_name, dt.table_code) table_name, u.full_name waiter,
+                                 (SELECT COUNT(*) FROM kitchen_tickets k2 WHERE k2.order_id=kt.order_id AND k2.sent_at < kt.sent_at - INTERVAL 300000 MICROSECOND) earlier
+                            FROM kitchen_tickets kt JOIN orders o ON o.id=kt.order_id
+                       LEFT JOIN printers pr ON pr.id=kt.printer_id
+                       LEFT JOIN dining_tables dt ON dt.id=o.table_id
+                       LEFT JOIN users u ON u.id=COALESCE(o.waiter_user_id,o.created_by_user_id)
+                           WHERE kt.id=?");
+        try { $q->execute([$ticketId]); $t = $q->fetch(PDO::FETCH_ASSOC); }
+        catch (\Throwable $e) {
+            $q = $p->prepare("SELECT kt.ticket_no, kt.sent_at, kt.order_id, pr.name printer, o.bill_no, o.service_mode, '' table_name, '' waiter, 0 earlier
+                                FROM kitchen_tickets kt JOIN orders o ON o.id=kt.order_id LEFT JOIN printers pr ON pr.id=kt.printer_id WHERE kt.id=?");
+            $q->execute([$ticketId]); $t = $q->fetch(PDO::FETCH_ASSOC);
+        }
+        if (!$t) return null;
+        $i = $p->prepare("SELECT kti.qty_sent, kti.note_snapshot, oi.item_name_snapshot FROM kitchen_ticket_items kti
+                            JOIN order_items oi ON oi.id=kti.order_item_id WHERE kti.kitchen_ticket_id=? ORDER BY oi.created_at, oi.id");
+        $i->execute([$ticketId]);
+        $mode = \strtoupper(\str_replace('_', ' ', (string)($t['service_mode'] ?: 'DINE IN')));
+        $L = [['t' => \strtoupper((string)($t['printer'] ?: 'KITCHEN')), 'a' => 'C', 'b' => 1, 'h' => 1],
+              ['t' => $mode.($t['table_name'] ? ' - '.$t['table_name'] : ''), 'a' => 'C', 'b' => 1, 'h' => 1],
+              ['t' => ((int)$t['earlier'] > 0 ? 'RUNNING ORDER' : 'NEW ORDER'), 'a' => 'C', 'b' => 1],
+              ['lr' => ['Bill #'.$t['bill_no'], (string)$t['ticket_no']]],
+              ['lr' => [($t['waiter'] ? 'Waiter: '.$t['waiter'] : ''), \date('h:i A d-m-y', \strtotime((string)$t['sent_at']))]],
+              ['sep' => 1]];
+        foreach ($i->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $q2 = (float)$r['qty_sent']; $qs = \rtrim(\rtrim(\number_format($q2, 2, '.', ''), '0'), '.');
+            $L[] = ['t' => $qs.' x '.$r['item_name_snapshot'], 'b' => 1, 'h' => 1];
+            if (\trim((string)$r['note_snapshot']) !== '') $L[] = ['t' => '   * '.$r['note_snapshot']];
+        }
+        $L[] = ['sep' => 1];
+        return ['printer' => (string)$t['printer'], 'lines' => $L];
+    }
+
+    /**
+     * KOT button: every department slip of this order queued since $since
+     * goes to its own printer now. Cloud: slips come back for the counter.
+     */
+    public static function kotPrint(string $orderId, string $since): array
+    {
+        $p = DB::pdo();
+        $q = $p->prepare("SELECT pj.id, pj.reference_id, pj.payload_text, pr.id pid, pr.name, pr.ip_address, pr.port_no, pr.windows_name, pr.paper_width_mm
+                            FROM printer_jobs pj JOIN kitchen_tickets kt ON kt.id=pj.reference_id
+                       LEFT JOIN printers pr ON pr.id=pj.printer_id
+                           WHERE kt.order_id=? AND pj.site_id=? AND pj.status='PENDING' AND pj.reference_type='KITCHEN_TICKET' AND pj.queued_at>=?
+                           ORDER BY pr.name");
+        $q->execute([$orderId, site_id(), $since]);
+        $claim = $p->prepare("UPDATE printer_jobs SET status='PRINTING', printed_at=NOW(6), attempts=attempts+1 WHERE id=? AND status='PENDING'");
+        $done  = $p->prepare("UPDATE printer_jobs SET status=?, printed_at=NOW(6), last_error=? WHERE id=?");
+        $direct = self::canDirect(); $res = []; $slips = [];
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $j) {
+            $claim->execute([$j['id']]);
+            if ($claim->rowCount() !== 1) continue;
+            $k = self::kotLines((string)$j['reference_id']) ?: ['printer' => (string)$j['name'], 'lines' => \explode("\n", (string)$j['payload_text'])];
+            if ($direct && $j['pid']) {
+                [$ok, $msg] = self::deliver(['name' => $j['name'], 'ip_address' => $j['ip_address'], 'port_no' => $j['port_no'], 'windows_name' => $j['windows_name']],
+                                            self::escpos($k['lines'], (int)($j['paper_width_mm'] ?? 80) ?: 80));
+                $done->execute([$ok ? 'PRINTED' : 'FAILED', \mb_substr($msg, 0, 250), $j['id']]);
+                $res[] = ['printer' => (string)$j['name'], 'ok' => $ok, 'message' => $msg];
+            } else {
+                $slips[] = ['id' => $j['id'], 'printer' => $k['printer'], 'lines' => $k['lines']];
+            }
+        }
+        return ['direct' => $direct, 'results' => $res, 'slips' => $slips] + self::kitchenStatus();
+    }
 }
 
-// build: V206 build 2026-11-18
+// build: V214 build 2026-11-29

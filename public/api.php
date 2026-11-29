@@ -461,7 +461,7 @@ if(!in_array($a,$licenceOpen,true) && strpos($a,'sa-')!==0 && Auth::user()){
 }
 /* V204 — paise / bill badalne wale kaam sirf POST se (CSRF ke saath).
    Pehle GET se bhi chalte the: koi link khulte hi khali bill ban jata. */
-if(in_array($a,['kitchen-poll','kitchen-done','kitchen-retry','pos-finalize','pos-hold','pos-kot','pos-hold-cancel','pos-prebill-printed','records-save','records-delete','order-void','shift-clear-cash','entity-delete','entity-delete-bulk','entity-restore','module-demo-create','pos-settings-save','settings-save','whatsapp-save','qr-accept','qr-handle'],true)
+if(in_array($a,['kitchen-poll','kitchen-done','kitchen-retry','pos-finalize','pos-hold','pos-kot','pos-hold-cancel','pos-prebill-printed','records-save','records-delete','order-void','shift-clear-cash','entity-delete','entity-delete-bulk','entity-restore','module-demo-create','pos-settings-save','settings-save','whatsapp-save','qr-accept','qr-handle','print-direct','print-settings-save','print-test-role'],true)
    && ($_SERVER['REQUEST_METHOD']??'GET')!=='POST'){ http_response_code(405); header('Content-Type: application/json'); echo json_encode(['ok'=>false,'message'=>'Use POST for this action.']); exit; }
 switch($a){
 case 'csrf-token':
@@ -1446,6 +1446,32 @@ case 'printer-route-set':needLogin();
  $d=body();$cat=(string)($d['category_id']??'');
  if($cat==='')fail('A category is required');
  ok(PrinterService::setRoute($cat,(string)($d['printer_id']??'')));
+
+/* V214 — printer kis kaam ka (bill / pre-bill / default kitchen) + seedha print */
+case 'print-settings':needLogin();
+ if(!Auth::canModule('pos')&&!Auth::canModule('printers'))fail('Access denied.',403);
+ $pq=DB::pdo()->prepare("SELECT id,name,connection_type,ip_address,windows_name FROM printers WHERE site_id=? AND deleted_at IS NULL AND is_active=1 ORDER BY name");
+ $pq->execute([site_id()]);
+ ok(['settings'=>PrinterService::printSettings(),'printers'=>$pq->fetchAll(),'direct'=>PrinterService::canDirect()]);
+case 'print-settings-save':needLogin();
+ if(!Auth::isManager())fail('Only an Admin or Manager can change printer settings',403);
+ try{ ok(['settings'=>PrinterService::savePrintSettings(body())]); }catch(Throwable $e){ fail($e->getMessage()); }
+case 'print-test-role':needLogin();
+ if(!Auth::isManager())fail('Only an Admin or Manager can print a test',403);
+ $role=strtoupper((string)(body()['role']??'BILL'));
+ if($role==='KITCHEN'){ $pr=PrinterService::printerFor('KITCHEN'); if(!$pr)fail('No default kitchen printer set');
+   if(!PrinterService::canDirect())fail('Direct printing works on the shop PC (offline server)');
+   [$okp,$msg]=PrinterService::deliver($pr,PrinterService::escpos([['t'=>'TEST - DEFAULT KITCHEN','a'=>'C','b'=>1,'h'=>1],['t'=>date('d-m-Y h:i A'),'a'=>'C']],(int)($pr['paper_width_mm']??80)?:80));
+   ok(['printed'=>$okp,'message'=>$msg]); }
+ $r=PrinterService::printLines($role==='PREBILL'?'PREBILL':'BILL',[['t'=>'TEST - '.($role==='PREBILL'?'PRE-BILL':'BILL').' PRINTER','a'=>'C','b'=>1,'h'=>1],['t'=>date('d-m-Y h:i A'),'a'=>'C'],['sep'=>1],['lr'=>['1 x Test item','100']],['sep'=>1]],1,'TEST');
+ if(empty($r['direct']))fail($r['message']); ok($r);
+case 'print-direct':needLogin();if(!Auth::canModule('pos'))fail('Access denied.',403);
+ $d=body(); $role=strtoupper((string)($d['role']??'BILL')); if(!in_array($role,['BILL','PREBILL'],true))$role='BILL';
+ $lines=array_slice(array_values(array_filter((array)($d['lines']??[]),'is_array')),0,400);
+ foreach($lines as &$__l){ foreach(['t','qr'] as $__k) if(isset($__l[$__k])) $__l[$__k]=mb_substr((string)$__l[$__k],0,300);
+   if(isset($__l['lr'])) $__l['lr']=[mb_substr((string)($__l['lr'][0]??''),0,200),mb_substr((string)($__l['lr'][1]??''),0,40)]; } unset($__l);
+ $cp=$role==='BILL'?(int)(PrinterService::printSettings()['bill_copies']??1):1;
+ ok(PrinterService::printLines($role,$lines,$cp,(string)($d['ref']??'')));
 
 case 'licence-status':
  /* Activate page ko expiry dikhani hoti hai, aur wo page tab khulta hai
@@ -3126,6 +3152,8 @@ case 'pos-kot':needLogin();if(!Auth::canModule('pos')&&!Auth::canModule('tablet'
      if($bn=$bq->fetchColumn())$d['bill_no']=(string)$bn;}catch(Throwable $e){}
  /* V205 — counter ne KOT khud chhap di: wahi parchi kitchen-poll dobara na chhape. */
  if(!empty($d['kot_printed']) && Auth::canModule('pos') && !empty($r['order_id'])){ try{ \Aio\Services\PrinterService::markCounterPrinted((string)$r['order_id'],$__t0); }catch(Throwable $e){} }
+ /* V214 — KOT button: har department ki parchi apne printer par, abhi (shop PC se seedha). */
+ if(!empty($d['direct_print']) && !empty($r['order_id'])){ try{ $r['kot_print']=\Aio\Services\PrinterService::kotPrint((string)$r['order_id'],$__t0); }catch(Throwable $e){ $r['kot_print']=['error'=>$e->getMessage()]; } }
  $r['bill_no']=$d['bill_no'];$r['repriced']=PosService::$repriced;ok($r);
 case 'customer-order':
 $d=body();needLogin();$p=DB::pdo();$bill='ON-'.date('His').'-'.random_int(10,99);$oid=uuid();
@@ -4615,4 +4643,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V212 build 2026-11-25
+// build: V214 build 2026-11-29

@@ -1170,6 +1170,8 @@ final class PosService {
                      WHERE mi.id=? ORDER BY r.is_primary DESC,r.route_priority LIMIT 1");
     $q->execute([$mid]);
     if($row=$q->fetch())return $row;
+    /* V214 — category ka printer set nahi: Settings ka "Default kitchen printer" */
+    try{ $dk=\Aio\Services\PrinterService::printerFor('KITCHEN'); if($dk) return ['id'=>$dk['id'],'name'=>$dk['name'],'station_code'=>$dk['station_code']]; }catch(\Throwable $e){}
 
     $q2=$p->prepare("SELECT id,name,station_code FROM printers
                       WHERE site_id=? AND is_active=1
@@ -1206,4 +1208,4 @@ final class PosService {
  private static function queueSync(PDO $p,string $table,string $id,string $op):void{$q=$p->prepare("SELECT id FROM sync_nodes WHERE tenant_id=? AND site_id=? AND node_type='EDGE' AND status='ACTIVE' LIMIT 1");$q->execute([tenant_id(),site_id()]);$node=$q->fetchColumn();if(!$node)return;$p->prepare("INSERT INTO sync_outbox(id,tenant_id,site_id,source_node_id,entity_table,entity_id,operation_type,payload_json,idempotency_key,status) VALUES(?,?,?,?,?,?,?,?,?,'PENDING')")->execute([uuid(),tenant_id(),site_id(),$node,$table,$id,$op,json_encode(['id'=>$id]),uuid()]);}
 }
 
-// build: V207 build 2026-11-22
+// build: V214 build 2026-11-29

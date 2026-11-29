@@ -538,7 +538,7 @@ final class ModuleBridge
            se maujood hai wo mehfooz rehti hai (neeche UPDATE mein
            COALESCE). */
         $ip   = trim((string)($d['ip'] ?? ''));
-        $conn = $ip !== '' ? 'NETWORK' : strtoupper(trim((string)($d['conn'] ?? 'NETWORK')));
+        $conn = $ip !== '' ? 'NETWORK' : (trim((string)($d['winname'] ?? '')) !== '' ? 'WINDOWS' : strtoupper(trim((string)($d['conn'] ?? 'NETWORK'))));   /* V214 */
         $port = (int)($d['port'] ?? 0) ?: 9100;
         $win  = trim((string)($d['winname'] ?? ''));
         $paper= (int)($d['paper'] ?? 80) ?: 80;
@@ -546,7 +546,7 @@ final class ModuleBridge
         $act  = array_key_exists('status', $d) ? ((string)$d['status'] === 'Active' ? 1 : 0) : 1;
 
         if ($ip === '' && $win === '') {
-            throw new \RuntimeException('Enter the printer IP address (for example 192.168.1.20).');
+            throw new \RuntimeException('Enter the printer IP address (for example 192.168.1.20), or the Windows share name of a USB printer.');
         }
 
         if ($id !== '') {
@@ -984,4 +984,4 @@ final class ModuleBridge
     }
 }
 
-// build: V204 build 2026-11-18
+// build: V214 build 2026-11-29

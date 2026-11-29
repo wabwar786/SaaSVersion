@@ -148,7 +148,10 @@ window.MODULE_CONFIGS={
       {key:'name',label:'Printer name',type:'text',required:true,full:true,placeholder:'Kitchen KOT 1'},
       {key:'type',label:'Type',type:'select',options:['Receipt Printer','KOT Printer','Bar Printer','Label Printer']},
       {key:'location',label:'Location',type:'text',placeholder:'Kitchen'},
-      {key:'ip',label:'IP address',type:'text',required:true,placeholder:'192.168.1.20'},
+      /* V214 — network (IP) YA USB printer (Windows mein share ka naam). Dono mein se ek. */
+      {key:'ip',label:'IP address (network printer)',type:'text',placeholder:'192.168.1.20'},
+      {key:'winname',label:'USB printer — Windows share name',type:'text',placeholder:'Kitchen1 (leave empty for a network printer)'},
+      {key:'paper',label:'Paper width',type:'select',options:['80','58'],default:'80'},
       {key:'default',label:'Default receipt printer',type:'select',options:['No','Yes'],default:'No'}
     ],
     rowActions:[
@@ -638,4 +641,4 @@ window.MODULE_CONFIGS={
 
 };
 
-/* build: V17.1 build 2026-08-25 */
+/* build: V214 build 2026-11-29 */

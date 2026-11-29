@@ -37,8 +37,8 @@
 
   var sec=document.createElement('section');
   sec.className='panel'; sec.style.marginTop='16px';
-  sec.innerHTML='<div class="panel-head"><div><h2>Kitchen routing</h2>'
-    +'<p class="lead">Which printer each menu category is sent to</p></div></div>'
+  sec.innerHTML='<div class="panel-head"><div><h2>Kitchen printing by department</h2>'
+    +'<p class="lead">Each menu category prints on its own kitchen printer. One bill with 3 departments gives 3 separate slips.</p></div></div>'
     +'<div class="panel-body"><div id="routeBody" class="hint">Loading...</div></div>';
   host.appendChild(sec);
 
@@ -62,7 +62,7 @@
       +'<th>Menu category</th><th>Printer</th></tr></thead><tbody>';
     cats.forEach(function(c){
       h+='<tr><td class="t-main">'+esc(c.name)+'</td><td>'
-        +'<select data-route="'+esc(c.id)+'"><option value="">-- not printed --</option>'
+        +'<select data-route="'+esc(c.id)+'"><option value="">-- default kitchen printer --</option>'
         + prs.map(function(p){
             return '<option value="'+esc(p.id)+'"'+(byCat[c.id]===p.id?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')
         +'</select></td></tr>';
@@ -79,7 +79,57 @@
   draw();
 })();
 </script>
+<script>
+/* V214 — BILL PRINTING: kaun sa print kis printer se. Shop PC (offline
+   server) in printers par seedha chhapta hai — preview nahi khulta. */
+(function(){
+  var host=document.querySelector('.content')||document.querySelector('.main');
+  if(!host||!window.DBApi)return;
+  var sec=document.createElement('section');
+  sec.className='panel'; sec.style.marginTop='16px'; sec.id='billPrintPanel';
+  host.appendChild(sec);
+  function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function toast(m,err){var t=document.getElementById('toast');
+    if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}
+    t.textContent=m;t.className='toast show'+(err?' err':'');
+    clearTimeout(window.__rt);window.__rt=setTimeout(function(){t.className='toast'},3000)}
+  function draw(){
+    var r=DBApi.req('print-settings');
+    if(!r||!r.ok){sec.innerHTML='<div class="panel-body hint">'+esc((r&&r.message)||'Could not load print settings')+'</div>';return}
+    var S=r.settings, P=r.printers||[];
+    function sel(key,first){
+      return '<select data-ps="'+key+'"><option value="">'+first+'</option>'+P.map(function(p){
+        return '<option value="'+esc(p.id)+'"'+(S[key]===p.id?' selected':'')+'>'+esc(p.name)+(p.ip_address?' ('+esc(p.ip_address)+')':(p.windows_name?' (USB: '+esc(p.windows_name)+')':''))+'</option>'}).join('')+'</select>';
+    }
+    function row(label,help,ctrl,role){
+      return '<tr><td class="t-main">'+label+'<div class="hint">'+help+'</div></td><td>'+ctrl+'</td><td>'+(role?'<button class="btn btn-sm" data-test="'+role+'">Test</button>':'')+'</td></tr>';
+    }
+    sec.innerHTML='<div class="panel-head"><div><h2>Bill printing</h2><p class="lead">Which printer each print goes to. With a printer set, the POS prints straight away — no preview.</p></div></div>'
+      +'<div class="panel-body">'
+      +(r.direct?'':'<div class="hint" style="margin-bottom:10px;color:#a15c00"><b>Cloud:</b> direct printing works on the shop PC (offline server). Here the browser print window opens as before.</div>')
+      +'<div class="table-wrap"><table class="table"><thead><tr><th>Print</th><th>Printer</th><th></th></tr></thead><tbody>'
+      +row('Bill (close bill)','Receipt after payment',sel('bill_printer','-- browser print (preview) --'),'BILL')
+      +row('Pre-bill','Unpaid bill before payment',sel('prebill_printer','-- same as bill printer --'),'PREBILL')
+      +row('Default kitchen printer','For menu categories with no printer above',sel('kitchen_default_printer','-- first kitchen printer --'),'KITCHEN')
+      +row('Bill copies','Copies of the bill printed each time','<select data-ps="bill_copies">'+[1,2,3].map(function(n){return '<option'+(String(n)===S.bill_copies?' selected':'')+'>'+n+'</option>'}).join('')+'</select>','')
+      +'</tbody></table></div></div>';
+  }
+  sec.addEventListener('change',function(e){
+    var s=e.target.closest('[data-ps]'); if(!s)return;
+    var d={}; d[s.getAttribute('data-ps')]=s.value;
+    var r=DBApi.req('print-settings-save',d);
+    toast(r&&r.ok?'Saved':((r&&r.message)||'Could not save'),!(r&&r.ok));
+    if(!(r&&r.ok))draw();
+  });
+  sec.addEventListener('click',function(e){
+    var b=e.target.closest('[data-test]'); if(!b)return;
+    var r=DBApi.req('print-test-role',{role:b.getAttribute('data-test')});
+    toast(r&&r.ok?(r.message||'Test sent'):((r&&r.message)||'Test failed'),!(r&&r.ok&&r.printed!==false));
+  });
+  draw();
+})();
+</script>
 </body>
 </html>
 
-<!-- build: V17.1 build 2026-08-25 -->
+<!-- build: V214 build 2026-11-29 -->

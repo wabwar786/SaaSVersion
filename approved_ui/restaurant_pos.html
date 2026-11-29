@@ -2171,6 +2171,94 @@ function syncShift(r){
   toast('Account badal gaya hai — safha dobara load karein');
 }
 
+/* ============================================================
+   V214 — SEEDHA PRINT (preview ke baghair).
+   Printers / Devices mein: har category ka kitchen printer, default
+   kitchen printer, bill printer, pre-bill printer. Shop PC (offline
+   server) printer tak khud bhejta hai. Cloud par, ya printer set na
+   ho, to pehle jaisa browser print.
+   ============================================================ */
+function linesHtml(L){
+  return '<div class="slip" style="font:12px monospace">'+(L||[]).map(function(l){
+    if(l.sep)return '<hr>'; if(l.feed)return '<br>'; if(l.qr)return '';
+    var st=(l.b?'font-weight:800;':'')+(l.h?'font-size:16px;':'');
+    if(l.lr)return '<div style="display:flex;'+st+'"><span style="flex:1">'+esc(l.lr[0])+'</span><span>'+esc(l.lr[1])+'</span></div>';
+    return '<div style="'+st+'text-align:'+({C:'center',R:'right'}[l.a]||'left')+'">'+esc(l.t||'')+'</div>';
+  }).join('')+'</div>';
+}
+/* true = parchiyan nikal gayin (ya counter ne chhap di); false = kuch nahi bana, purani parchi chhapo */
+function kotPrinted(kp){
+  if(!kp||kp.error) return false;
+  var res=kp.results||[], slips=kp.slips||[];
+  if(!res.length&&!slips.length) return false;
+  if(slips.length){
+    var d=document.createElement('div');
+    d.innerHTML=slips.map(function(j){return '<div style="page-break-after:always">'+linesHtml(j.lines)+'</div>'}).join('');
+    printNode(d);
+    api('kitchen-done',{ids:slips.map(function(j){return j.id})});
+  }
+  var bad=res.filter(function(x){return !x.ok});
+  var msg='KOT: '+res.map(function(x){return x.printer+(x.ok?' \u2713':' \u2717')}).concat(slips.map(function(x){return x.printer+' \u2713'})).join(' \u00b7 ');
+  toast(bad.length?(msg+' \u2014 '+bad[0].message):msg);
+  var n=(kp.failed||0)+(kp.waiting||0), b=$('#kpBadge');
+  if(b){ b.classList.toggle('hide',!n); var c=$('#kpCount'); if(c)c.textContent=n; }
+  return true;
+}
+/* Bill / pre-bill ki lines (wahi jo kaghaz ke bill par hain) */
+function slipLines(kind,lines,info){
+  var t=(info&&info.t)||totals(), ST=(window.__BILLSET||{}), L=[];
+  var bizName=ST.business_name||(BOOT.brand&&BOOT.brand.name)||(BOOT.site&&BOOT.site.name)||'Restaurant';
+  var brName=ST.branch_name||(BOOT.site&&BOOT.site.name)||'';
+  L.push({t:bizName,a:'C',b:1,h:1});
+  if(brName&&brName!==bizName)L.push({t:brName,a:'C'});
+  if(ST.address)L.push({t:ST.address,a:'C'});
+  var ids=[]; if(ST.phone)ids.push('PH '+ST.phone); if(ST.ntn)ids.push('NTN '+ST.ntn);
+  if(ids.length)L.push({t:ids.join('  '),a:'C'});
+  if(ST.receipt_header)L.push({t:ST.receipt_header,a:'C'});
+  L.push({sep:1});
+  L.push({t:ST.ntn?'SALES TAX INVOICE':'SALES INVOICE',a:'C',b:1});
+  if(info&&info.unpaid)L.push({t:'*** BILL - UNPAID (NOT A RECEIPT) ***',a:'C',b:1});
+  L.push({sep:1});
+  var who=String((info&&info.table)||curTable||''), cs=String((info&&info.cashier)||(window.APP_USER&&APP_USER.name)||'');
+  if(cs)who=who?(who+' / '+cs):cs;
+  L.push({lr:['Invoice '+billShow((info&&info.billNo)||billNo),String((info&&info.mode)||mode).toUpperCase()]});
+  L.push({lr:[String((info&&info.at)||new Date().toLocaleString()),who]});
+  L.push({sep:1});
+  L.push({lr:['ITEM','QTY    AMOUNT'],b:1});
+  lines.forEach(function(l){
+    L.push({t:l.name});
+    if(l.note)L.push({t:'  '+l.note});
+    L.push({lr:['   '+qfmt(l.qty)+' x '+amt(l.price),amt(l.qty*l.price)]});
+  });
+  L.push({sep:1});
+  L.push({lr:['Subtotal',amt(t.sub)]});
+  if(t.disc)L.push({lr:['Discount','-'+amt(t.disc)]});
+  if(t.svc)L.push({lr:['Service',amt(t.svc)]});
+  if(t.tax)L.push({lr:['Tax '+orderTax+'%'+(t.inclusive?' incl.':''),amt(t.tax)]});
+  if(t.dlv)L.push({lr:['Delivery',amt(t.dlv)]});
+  if(info&&info.rcv!=null&&!info.unpaid){L.push({lr:['Paid',amt(info.rcv)]});L.push({lr:['Change',amt(Math.max(0,info.rcv-t.grand))]});}
+  L.push({sep:1});
+  L.push({lr:['PAYABLE',money(t.grand)],b:1,h:1});
+  if(info&&info.pay&&!info.unpaid)L.push({t:'Paid by '+info.pay,a:'C'});
+  var fbrNo=(info&&info.fbrNo)?String(info.fbrNo).trim():'';
+  var fbrOn=!!(BOOT.fiscal&&BOOT.fiscal.enabled&&String(BOOT.fiscal.provider||'NONE').toUpperCase()!=='NONE');
+  if(PRINT.qr&&(fbrNo||fbrOn)){
+    L.push({qr:fbrNo?fbrNo:('INV:'+((info&&info.billNo)||billNo)+'|NTN:'+((SET&&SET.ntn)||'')+'|AMT:'+Math.round(t.grand)+'|TAX:'+Math.round(t.tax))});
+    L.push({t:fbrNo?('FBR '+fbrNo+((BOOT.fiscal&&BOOT.fiscal.pos_id)?(' POS '+BOOT.fiscal.pos_id):'')):'*** FBR: PENDING ***',a:'C'});
+  }
+  if(PRINT.footer)L.push({t:PRINT.footer,a:'C'});
+  L.push({t:'Software by '+(PRINT.vendor||'Wabwar Software House')+' @ '+(PRINT.vendorPhone||'0342-5095104'),a:'C'});
+  return L;
+}
+/* Bill seedha printer par. Na ho sake (cloud / printer set nahi / band) to browser print — bill kabhi na rukay. */
+function printBill(kind,lines,info,role){
+  var r=api('print-direct',{role:role||'BILL',lines:slipLines(kind,lines,info),ref:String((info&&info.billNo)||billNo||'')});
+  if(r&&r.ok&&r.printed){toast('Bill printed on '+r.printer);return true;}
+  if(r&&r.ok&&r.direct&&!r.printed) toast((r.message||'Printer not reachable')+' \u2014 printing here instead');
+  if(role==='PREBILL'&&!(r&&r.ok&&r.direct)){ slipPreview(kind,lines,info); return false; }
+  printNode(slipNode(kind,lines,info));
+  return false;
+}
 function sendKot(autoPrint){
   if(!shift){openGate();return}
   /* DELTA: sirf wo qty jo pehle kitchen NahI gayi */
@@ -2179,7 +2267,9 @@ function sendKot(autoPrint){
   if(!delta.length){toast('Nothing new to send to the kitchen');return}
   /* RUNNING = is bill ka kuch pehle hi kitchen ja chuka hai (mark karne se PEHLE dekho) */
   var wasRunning=cart.some(function(l){return l.sentQty>0});
-  var r=api('pos-kot',payload({kot_printed:autoPrint?1:0}));   /* V205 — counter khud chhapega to server dobara na chhape */
+  /* V214 — KOT: server har department (printer) ki ALAG parchi banata hai aur
+     shop PC par seedha unke printers par bhejta hai — preview nahi. */
+  var r=api('pos-kot',payload(autoPrint?{kot_printed:0,direct_print:1}:{kot_printed:0}));
   if(posConflict(r)) return;   /* V197 */
   if(!r.ok){toast(r.message||'KOT could not be saved — it did not reach the kitchen');return}
   syncBill(r); syncShift(r);   /* V190 — account kahin aur se band ho gaya ho to yahin pata chale */
@@ -2188,9 +2278,8 @@ function sendKot(autoPrint){
   cart.forEach(function(l){l.sentQty=l.qty});
   renderCart();
   var kinfo={running:wasRunning};
-  if(autoPrint)printNode(slipNode('KOT',delta,kinfo));
-  else slipPreview('KOT',delta,kinfo);
-  toast('KOT sent - only naye '+delta.length+' item(s)');
+  if(autoPrint){ if(!kotPrinted(r.kot_print)) printNode(slipNode('KOT',delta,kinfo)); }
+  else { slipPreview('KOT',delta,kinfo); toast('KOT sent - only naye '+delta.length+' item(s)'); }
 }
 $('#kotBtn').onclick=function(){sendKot(true)};
 
@@ -2208,12 +2297,14 @@ $('#chargeBtn').onclick=function(){
     +[500,1000,2000,5000].map(function(v){return '<button data-cash="'+v+'">'+v+'</button>'}).join('')+'</div>'
     +'<div class="chgbox" style="margin-top:11px"><span>Change to return</span><b id="chg">PKR 0</b></div>'
     +'<div class="qv" style="grid-template-columns:repeat(3,1fr);margin-top:4px">'
-      +'<button id="cmHold">Hold Bill</button><button id="cmPrev">Preview / Print</button><button id="cmWa">WhatsApp</button></div>'
+      +'<button id="cmHold">Hold Bill</button><button id="cmPrev">Print Bill</button><button id="cmWa">WhatsApp</button></div>'
     +'</div>'
     +'<div class="df"><button class="sec" data-x>Cancel (Esc)</button><button class="go" id="doPay">Complete Payment</button></div>');
   ov.querySelector('#cmHold').onclick=function(){ov.remove();holdCurrent()};
   /* V190 — parchi se PEHLE bill mehfooz. Dekho `saveNow()`. */
-  ov.querySelector('#cmPrev').onclick=function(){if(saveNow())slipPreview('BILL',cart.slice(),{unpaid:true,onPrint:function(){ if(curHoldId) api('pos-prebill-printed',{id:curHoldId}); }})};   /* V204 */
+  /* V214 — pre-bill seedha pre-bill printer par; printer set na ho to pehle jaisa preview */
+  ov.querySelector('#cmPrev').onclick=function(){if(saveNow()){var pi={unpaid:true,onPrint:function(){ if(curHoldId) api('pos-prebill-printed',{id:curHoldId}); }};
+    if(printBill('BILL',cart.slice(),pi,'PREBILL')) pi.onPrint();}};   /* V204 */
   ov.querySelector('#cmWa').onclick=function(){if(saveNow())waSend('BILL',cart.slice())};
   function refreshTot(){
     orderTax=taxPct(pay); t=totals(); renderCart();
@@ -2291,7 +2382,7 @@ $('#chargeBtn').onclick=function(){
        `info` mein pehle se mojood hai. Is liye ab wo sab se pehle,
        aur baqi sab us ke baad.
        ============================================================ */
-    printNode(slipNode('BILL',cart.slice(),info));
+    printBill('BILL',cart.slice(),info,'BILL');   /* V214 — seedha bill printer par */
 
     /* V156 — `records-delete` nikal di gayi. Hold ab khud wahi order hai;
        `finalize` usay CLOSED kar deta hai, is liye wo hold list se khud
@@ -4093,4 +4184,4 @@ boot();
 <script src="/item_dialog.js?b=v19"></script>
 </body>
 </html>
-<!-- build: V207 build 2026-11-22 -->
+<!-- build: V214 build 2026-11-29 -->
