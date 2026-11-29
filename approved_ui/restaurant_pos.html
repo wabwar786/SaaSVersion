@@ -2079,8 +2079,8 @@ function kitchenPoll(){
     if(r&&r.ok){
       if(r.print&&r.print.length){
         var d=document.createElement('div');
-        d.innerHTML=r.print.map(function(j){return '<div class="slip" style="font:12px monospace;white-space:pre-wrap;page-break-after:always">'
-          +'<b>'+esc(j.printer)+'</b>\n'+esc(j.text)+'</div>'}).join('');
+        d.innerHTML=kotPages(r.print.map(function(j){return '<div class="slip" style="font:12px monospace;white-space:pre-wrap">'
+          +'<b>'+esc(j.printer)+'</b>\n'+esc(j.text)+'</div>'}));   /* V216 */
         printNode(d);
         api('kitchen-done',{ids:r.print.map(function(j){return j.id})});
       }
@@ -2178,6 +2178,12 @@ function syncShift(r){
    server) printer tak khud bhejta hai. Cloud par, ya printer set na
    ho, to pehle jaisa browser print.
    ============================================================ */
+/* V216 — parchiyon ke beech kaatne ki line + khali jagah (printer khud na kaate to bhi alag ho jayen) */
+var KOT_CUT='<div style="text-align:center;margin:12px 0 26px;font:12px monospace;letter-spacing:2px">- - - - - &#9986; - - - - -</div>';
+function kotPages(htmls){
+  return htmls.map(function(h,i){var last=i===htmls.length-1;
+    return '<div style="display:block;'+(last?'':'page-break-after:always;break-after:page')+'">'+h+(last?'':KOT_CUT)+'</div>';}).join('');
+}
 function linesHtml(L){
   return '<div class="slip" style="font:12px monospace">'+(L||[]).map(function(l){
     if(l.sep)return '<hr>'; if(l.feed)return '<br>'; if(l.qr)return '';
@@ -2193,7 +2199,7 @@ function kotPrinted(kp){
   if(!res.length&&!slips.length){ if(kp.jobs>0){toast('KOT sent to the kitchen printers');return true;} return false; }   /* V215 */
   if(slips.length){
     var d=document.createElement('div');
-    d.innerHTML=slips.map(function(j){return '<div style="page-break-after:always">'+linesHtml(j.lines)+'</div>'}).join('');
+    d.innerHTML=kotPages(slips.map(function(j){return linesHtml(j.lines)}));
     printNode(d);
     api('kitchen-done',{ids:slips.map(function(j){return j.id})});
   }
@@ -2214,9 +2220,7 @@ function printKotByDept(delta,kinfo){
   });
   if(groups.length<=1){ printNode(slipNode('KOT',delta,Object.assign({},kinfo,{dept:groups[0]||''}))); return; }
   var d=document.createElement('div');
-  d.innerHTML=groups.map(function(c,i){
-    return '<div style="'+(i<groups.length-1?'page-break-after:always;break-after:page':'')+'">'+slipHtml('KOT',by[c],Object.assign({},kinfo,{dept:c}))+'</div>';
-  }).join('');
+  d.innerHTML=kotPages(groups.map(function(c){return slipHtml('KOT',by[c],Object.assign({},kinfo,{dept:c}))}));
   printNode(d);
   toast('KOT: '+groups.length+' slips \u2014 '+groups.join(' \u00b7 '));
 }
@@ -4201,4 +4205,4 @@ boot();
 <script src="/item_dialog.js?b=v19"></script>
 </body>
 </html>
-<!-- build: V215 build 2026-11-29 -->
+<!-- build: V216 build 2026-11-29 -->

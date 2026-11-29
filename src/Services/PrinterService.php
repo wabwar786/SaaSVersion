@@ -242,7 +242,8 @@ final class PrinterService
         foreach (['PENDING','PRINTING','FAILED'] as $__st) $p->prepare("UPDATE printer_jobs SET status='EXPIRED' WHERE site_id=? AND status=? AND queued_at < NOW(6) - INTERVAL 30 MINUTE")->execute([$sid, $__st]);   /* V206 — index wala */
         /* POS ne utha li thi magar 2 minute mein "done" nahi aaya: dobara qatar mein */
         $p->prepare("UPDATE printer_jobs SET status='PENDING' WHERE site_id=? AND status='PRINTING' AND printed_at < NOW(6) - INTERVAL 2 MINUTE")->execute([$sid]);
-        $q = $p->prepare("SELECT pj.id, pj.payload_text, pj.job_type, pr.name, pr.ip_address, pr.port_no
+        $q = $p->prepare("SELECT pj.id, pj.payload_text, pj.job_type, pj.reference_type, pj.reference_id, pr.name, pr.ip_address, pr.port_no,
+                                 pr.windows_name, pr.paper_width_mm
                             FROM printer_jobs pj LEFT JOIN printers pr ON pr.id = pj.printer_id
                            WHERE pj.site_id=? AND pj.status='PENDING' ORDER BY pj.queued_at LIMIT 10");
         $q->execute([$sid]);
@@ -253,6 +254,19 @@ final class PrinterService
             $claim->execute([$j['id']]);
             if ($claim->rowCount() !== 1) continue;           // doosre counter ne utha li
             $ip = trim((string)($j['ip_address'] ?? ''));
+            /* V216 — kitchen ticket: department-wise kati hui parchiyan (IP ya USB printer) */
+            $k = ($j['reference_type'] ?? '') === 'KITCHEN_TICKET' ? self::kotSlips((string)$j['reference_id']) : null;
+            if ($k && $direct && ($ip !== '' || trim((string)($j['windows_name'] ?? '')) !== '')) {
+                $bytes = ''; foreach ($k['slips'] as $sl) $bytes .= self::escpos($sl['lines'], (int)($j['paper_width_mm'] ?? 80) ?: 80);
+                [$ok, $msg] = self::deliver($j, $bytes);
+                $done->execute([$ok ? 'PRINTED' : 'FAILED', mb_substr($msg, 0, 250), $j['id']]);
+                continue;
+            }
+            if ($k && !$direct) {
+                foreach ($k['slips'] as $sl) $out[] = ['id' => $j['id'], 'printer' => $sl['dept'] ?: (string)($j['name'] ?? 'Kitchen'),
+                    'text' => implode("\n", array_map(fn($l) => isset($l['lr']) ? implode('   ', $l['lr']) : (!empty($l['sep']) ? '--------------------------------' : (string)($l['t'] ?? '')), $sl['lines']))];
+                continue;
+            }
             if ($direct && $ip !== '') {
                 $ok = self::sendRaw($ip, (int)($j['port_no'] ?? 0), (string)$j['payload_text'], md5($ip.':'.(int)($j['port_no'] ?? 0)));
                 $done->execute([$ok ? 'PRINTED' : 'FAILED', $ok ? 'sent to '.$ip : 'printer '.$ip.' not reachable', $j['id']]);
@@ -455,42 +469,63 @@ final class PrinterService
         return ['direct' => true, 'printed' => $ok, 'printer' => $pr['name'], 'message' => $msg];
     }
 
-    /** Kitchen slip lines for one ticket (department = its printer). */
-    public static function kotLines(string $ticketId): ?array
+    /**
+     * V216 — Kitchen slips for one ticket, ONE SLIP PER DEPARTMENT (menu
+     * category), even when several categories share one printer.
+     * @return array{printer:string, slips:array<int,array{dept:string,lines:array}>}|null
+     */
+    public static function kotSlips(string $ticketId): ?array
     {
         $p = DB::pdo();
-        $q = $p->prepare("SELECT kt.ticket_no, kt.sent_at, kt.order_id, pr.name printer, o.bill_no, o.service_mode, o.order_source,
-                                 COALESCE(dt.display_name, dt.table_code) table_name, u.full_name waiter,
-                                 (SELECT COUNT(*) FROM kitchen_tickets k2 WHERE k2.order_id=kt.order_id AND k2.sent_at < kt.sent_at - INTERVAL 300000 MICROSECOND) earlier
-                            FROM kitchen_tickets kt JOIN orders o ON o.id=kt.order_id
-                       LEFT JOIN printers pr ON pr.id=kt.printer_id
-                       LEFT JOIN dining_tables dt ON dt.id=o.table_id
-                       LEFT JOIN users u ON u.id=COALESCE(o.waiter_user_id,o.created_by_user_id)
-                           WHERE kt.id=?");
-        try { $q->execute([$ticketId]); $t = $q->fetch(PDO::FETCH_ASSOC); }
-        catch (\Throwable $e) {
+        try {
+            $q = $p->prepare("SELECT kt.ticket_no, kt.sent_at, kt.order_id, pr.name printer, o.bill_no, o.service_mode,
+                                     COALESCE(dt.display_name, dt.table_code) table_name, u.full_name waiter,
+                                     (SELECT COUNT(*) FROM kitchen_tickets k2 WHERE k2.order_id=kt.order_id AND k2.sent_at < kt.sent_at - INTERVAL 300000 MICROSECOND) earlier
+                                FROM kitchen_tickets kt JOIN orders o ON o.id=kt.order_id
+                           LEFT JOIN printers pr ON pr.id=kt.printer_id
+                           LEFT JOIN dining_tables dt ON dt.id=o.table_id
+                           LEFT JOIN users u ON u.id=COALESCE(o.waiter_user_id,o.created_by_user_id)
+                               WHERE kt.id=?");
+            $q->execute([$ticketId]); $t = $q->fetch(PDO::FETCH_ASSOC);
+        } catch (\Throwable $e) {
             $q = $p->prepare("SELECT kt.ticket_no, kt.sent_at, kt.order_id, pr.name printer, o.bill_no, o.service_mode, '' table_name, '' waiter, 0 earlier
                                 FROM kitchen_tickets kt JOIN orders o ON o.id=kt.order_id LEFT JOIN printers pr ON pr.id=kt.printer_id WHERE kt.id=?");
             $q->execute([$ticketId]); $t = $q->fetch(PDO::FETCH_ASSOC);
         }
         if (!$t) return null;
-        $i = $p->prepare("SELECT kti.qty_sent, kti.note_snapshot, oi.item_name_snapshot FROM kitchen_ticket_items kti
-                            JOIN order_items oi ON oi.id=kti.order_item_id WHERE kti.kitchen_ticket_id=? ORDER BY oi.created_at, oi.id");
+        $i = $p->prepare("SELECT kti.qty_sent, kti.note_snapshot, oi.item_name_snapshot, COALESCE(mc.name, '') dept
+                            FROM kitchen_ticket_items kti JOIN order_items oi ON oi.id=kti.order_item_id
+                       LEFT JOIN menu_items mi ON mi.id=oi.menu_item_id
+                       LEFT JOIN menu_categories mc ON mc.id=mi.category_id
+                           WHERE kti.kitchen_ticket_id=? ORDER BY mc.sort_order, mc.name, oi.created_at, oi.id");
         $i->execute([$ticketId]);
+        $groups = [];
+        foreach ($i->fetchAll(PDO::FETCH_ASSOC) as $r) $groups[$r['dept'] !== '' ? $r['dept'] : (string)($t['printer'] ?: 'Kitchen')][] = $r;
         $mode = \strtoupper(\str_replace('_', ' ', (string)($t['service_mode'] ?: 'DINE IN')));
-        $L = [['t' => \strtoupper((string)($t['printer'] ?: 'KITCHEN')), 'a' => 'C', 'b' => 1, 'h' => 1],
-              ['t' => $mode.($t['table_name'] ? ' - '.$t['table_name'] : ''), 'a' => 'C', 'b' => 1, 'h' => 1],
-              ['t' => ((int)$t['earlier'] > 0 ? 'RUNNING ORDER' : 'NEW ORDER'), 'a' => 'C', 'b' => 1],
-              ['lr' => ['Bill #'.$t['bill_no'], (string)$t['ticket_no']]],
-              ['lr' => [($t['waiter'] ? 'Waiter: '.$t['waiter'] : ''), \date('h:i A d-m-y', \strtotime((string)$t['sent_at']))]],
-              ['sep' => 1]];
-        foreach ($i->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $q2 = (float)$r['qty_sent']; $qs = \rtrim(\rtrim(\number_format($q2, 2, '.', ''), '0'), '.');
-            $L[] = ['t' => $qs.' x '.$r['item_name_snapshot'], 'b' => 1, 'h' => 1];
-            if (\trim((string)$r['note_snapshot']) !== '') $L[] = ['t' => '   * '.$r['note_snapshot']];
+        $slips = [];
+        foreach ($groups as $dept => $items) {
+            $L = [['t' => \strtoupper($dept), 'a' => 'C', 'b' => 1, 'h' => 1],
+                  ['t' => $mode.($t['table_name'] ? ' - '.$t['table_name'] : ''), 'a' => 'C', 'b' => 1, 'h' => 1],
+                  ['t' => ((int)$t['earlier'] > 0 ? 'RUNNING ORDER' : 'NEW ORDER'), 'a' => 'C', 'b' => 1],
+                  ['lr' => ['Bill #'.$t['bill_no'], (string)$t['ticket_no']]],
+                  ['lr' => [($t['waiter'] ? 'Waiter: '.$t['waiter'] : ''), \date('h:i A d-m-y', \strtotime((string)$t['sent_at']))]],
+                  ['sep' => 1]];
+            foreach ($items as $r) {
+                $qs = \rtrim(\rtrim(\number_format((float)$r['qty_sent'], 2, '.', ''), '0'), '.');
+                $L[] = ['t' => $qs.' x '.$r['item_name_snapshot'], 'b' => 1, 'h' => 1];
+                if (\trim((string)$r['note_snapshot']) !== '') $L[] = ['t' => '   * '.$r['note_snapshot']];
+            }
+            $L[] = ['sep' => 1];
+            $slips[] = ['dept' => (string)$dept, 'lines' => $L];
         }
-        $L[] = ['sep' => 1];
-        return ['printer' => (string)$t['printer'], 'lines' => $L];
+        return ['printer' => (string)$t['printer'], 'slips' => $slips];
+    }
+
+    /** Back-compat: first slip of the ticket. */
+    public static function kotLines(string $ticketId): ?array
+    {
+        $k = self::kotSlips($ticketId);
+        return $k && $k['slips'] ? ['printer' => $k['printer'], 'lines' => $k['slips'][0]['lines']] : null;
     }
 
     /**
@@ -512,15 +547,17 @@ final class PrinterService
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $j) {
             $claim->execute([$j['id']]);
             if ($claim->rowCount() !== 1) continue;
-            $k = self::kotLines((string)$j['reference_id']) ?: ['printer' => (string)$j['name'], 'lines' => \explode("\n", (string)$j['payload_text'])];
+            $k = self::kotSlips((string)$j['reference_id']) ?: ['printer' => (string)$j['name'], 'slips' => [['dept' => '', 'lines' => \explode("\n", (string)$j['payload_text'])]]];
             /* V215 — printer bina address (IP / USB naam) ke: parchi counter (browser) chhapega */
             if ($direct && $j['pid'] && (\trim((string)$j['ip_address']) !== '' || \trim((string)$j['windows_name']) !== '')) {
-                [$ok, $msg] = self::deliver(['name' => $j['name'], 'ip_address' => $j['ip_address'], 'port_no' => $j['port_no'], 'windows_name' => $j['windows_name']],
-                                            self::escpos($k['lines'], (int)($j['paper_width_mm'] ?? 80) ?: 80));
+                /* har department ki alag kati hui parchi — aik hi printer par bhi */
+                $bytes = '';
+                foreach ($k['slips'] as $sl) $bytes .= self::escpos($sl['lines'], (int)($j['paper_width_mm'] ?? 80) ?: 80);
+                [$ok, $msg] = self::deliver(['name' => $j['name'], 'ip_address' => $j['ip_address'], 'port_no' => $j['port_no'], 'windows_name' => $j['windows_name']], $bytes);
                 $done->execute([$ok ? 'PRINTED' : 'FAILED', \mb_substr($msg, 0, 250), $j['id']]);
-                $res[] = ['printer' => (string)$j['name'], 'ok' => $ok, 'message' => $msg];
+                $res[] = ['printer' => (string)$j['name'], 'ok' => $ok, 'message' => $msg, 'depts' => \array_column($k['slips'], 'dept')];
             } else {
-                $slips[] = ['id' => $j['id'], 'printer' => $k['printer'], 'lines' => $k['lines']];
+                foreach ($k['slips'] as $n => $sl) $slips[] = ['id' => $j['id'], 'printer' => $sl['dept'] ?: $k['printer'], 'lines' => $sl['lines']];
             }
         }
         /* V215 — kitne jobs bane (koi aur — kitchen-poll — pehle utha le to bhi counter dobara na chhape) */
@@ -531,4 +568,4 @@ final class PrinterService
     }
 }
 
-// build: V215 build 2026-11-29
+// build: V216 build 2026-11-29
