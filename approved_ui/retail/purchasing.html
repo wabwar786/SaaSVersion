@@ -129,10 +129,10 @@
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-pay]');
     if (b) {
-      payId = b.getAttribute('data-pay');
-      $('#payWho').textContent = b.getAttribute('data-name');
-      $('#payAmt').value = ''; $('#payRef').value = ''; $('#payNote').value = '';
-      $('#payM').classList.add('show');
+      /* V218 — Pay opens the Supplier Payment screen (slip / CPV / BPV, bill by
+         bill) with this supplier and its unpaid bills filled in. The old small
+         dialog is gone, so there is one way to pay a supplier. */
+      location.href = 'supplier_payment.html?supplier_id=' + encodeURIComponent(b.getAttribute('data-pay'));
       return;
     }
     if (e.target.closest('[data-close]')) $('#payM').classList.remove('show');
@@ -152,4 +152,4 @@
 </body>
 </html>
 
-<!-- build: V154 build 2026-10-13 -->
+<!-- build: V218 build 2026-11-30 -->

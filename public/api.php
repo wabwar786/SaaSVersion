@@ -352,6 +352,10 @@ function syncTableAllowed(string $table): bool {
        data node par hamesha zinda rehta tha. */
     'sync_tombstones',
   ];
+  /* V218 — retail (supermarket) tables. They were never on this list, so a
+     retail shop PC's sales, stock, purchases and supplier payments were all
+     refused as "not allowed". Rows stay scoped to the token's business. */
+  if(preg_match('/^rtl_[a-z0-9_]+$/',$table))return true;
   return in_array($table,$allow,true);
 }/* V64 — BILL CLOSE HOTE HI PUSH.
    Pehle bill cloud par tab pohanchta tha jab background loop ka agla
@@ -4600,6 +4604,55 @@ case 'rpurchase-approve':
   $d=body();
   try{ ok(['doc'=>\Aio\Services\RetailPurchase::approve((string)($d['id']??''))]); }
   catch(Throwable $e){ fail(retailMsg($e)); }
+
+/* ============================================================
+   V218 — RETAIL PURCHASE RETURN (dekhein RetailPurchaseReturn). Purchase
+   Entry jaisi screen; bill optional. Sirf retail, module 'preturn'.
+   ============================================================ */
+case 'rpret-boot':
+  needLogin(); needRetail(); needRetailModule('preturn');
+  try{ \Aio\Services\RetailPurchase::ensureSchema(); }catch(Throwable $e){ fail(retailMsg($e)); }
+  $bq=DB::pdo()->prepare("SELECT name FROM sites WHERE id=? LIMIT 1");$bq->execute([site_id()]);
+  ok(['suppliers'=>\Aio\Services\RetailPurchase::suppliers(),
+      'branch'=>(string)($bq->fetchColumn()?:'Main Branch'),
+      'user'=>['id'=>Auth::user()['id']??'','name'=>Auth::user()['full_name']??'','is_manager'=>Auth::isManager()||Auth::isAdmin()],
+      'build'=>trim((string)@file_get_contents(dirname(__DIR__).'/VERSION'))]);
+
+case 'rpret-product':
+  needLogin(); needRetail(); needRetailModule('preturn');
+  ok(['rows'=>\Aio\Services\RetailPurchase::findProducts(trim((string)($_GET['code']??'')),(string)($_GET['q']??''))]);
+
+case 'rpret-bills':
+  needLogin(); needRetail(); needRetailModule('preturn');
+  ok(['rows'=>\Aio\Services\RetailPurchaseReturn::bills((string)($_GET['supplier_id']??''))]);
+
+case 'rpret-bill-lines':
+  needLogin(); needRetail(); needRetailModule('preturn');
+  try{ ok(\Aio\Services\RetailPurchaseReturn::billLines((string)($_GET['id']??''),(string)($_GET['except']??''))); }
+  catch(Throwable $e){ fail(retailMsg($e)); }
+
+case 'rpret-list':
+  needLogin(); needRetail(); needRetailModule('preturn');
+  ok(['rows'=>\Aio\Services\RetailPurchaseReturn::recent()]);
+
+case 'rpret-get':
+  needLogin(); needRetail(); needRetailModule('preturn');
+  $doc=\Aio\Services\RetailPurchaseReturn::get((string)($_GET['id']??''));
+  if(!$doc)fail('Purchase return not found',404);
+  ok(['doc'=>$doc]);
+
+case 'rpret-save':
+case 'rpret-post':
+case 'rpret-approve':
+case 'rpret-verify':
+  needLogin(); needRetail(); needRetailModule('preturn'); if(($_SERVER['REQUEST_METHOD']??'GET')!=='POST')fail('Use POST for this action.',405); csrf_json();
+  $d=body();
+  try{
+    if($a==='rpret-save') $doc=\Aio\Services\RetailPurchaseReturn::saveDraft($d,(string)($d['id']??''));
+    elseif($a==='rpret-post') { $doc=\Aio\Services\RetailPurchaseReturn::post($d,(string)($d['id']??'')); register_shutdown_function('sync_nudge'); }
+    else $doc=\Aio\Services\RetailPurchaseReturn::stamp((string)($d['id']??''),$a==='rpret-approve'?'approve':'verify');
+    ok(['doc'=>$doc]);
+  }catch(Throwable $e){ fail(retailMsg($e)); }
 
 /* Supplier ka khata — balance ledger se GINA jata hai, kahin likha
    nahi hota. `suppliers` table restaurant ke saath mushtarak hai aur

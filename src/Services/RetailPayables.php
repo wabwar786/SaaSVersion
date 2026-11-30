@@ -120,9 +120,27 @@ final class RetailPayables
 
     private static function nextNo(PDO $p, string $table, string $col, string $pre): string
     {
+        /* V218 — slips and vouchers now sync between the shop PC and the cloud,
+           and each side numbers on its own. So the two can never make the same
+           number: what the CLOUD makes carries C (PS-C-000001); a shop PC
+           keeps PS-000001, and only if the business has several branches it
+           carries its branch code (PS-B2-000001). */
+        $pre .= self::sideTag($p);
         $q = $p->prepare("SELECT MAX(CAST(SUBSTRING($col, ".(\strlen($pre) + 2).") AS UNSIGNED)) FROM $table WHERE tenant_id=? AND $col LIKE ?");
         $q->execute([tenant_id(), $pre.'-%']);
         return $pre.'-'.\str_pad((string)((int)$q->fetchColumn() + 1), 6, '0', STR_PAD_LEFT);
+    }
+
+    /** V218 — '-C' on the cloud, '' on a one-branch shop PC, '-<branch>' on a multi-branch shop PC. */
+    public static function sideTag(PDO $p): string
+    {
+        if ((string)($GLOBALS['config']['app']['role'] ?? '') === 'cloud') return '-C';
+        $q = $p->prepare("SELECT COUNT(*) FROM sites WHERE tenant_id=? AND deleted_at IS NULL");
+        $q->execute([tenant_id()]);
+        if ((int)$q->fetchColumn() <= 1) return '';
+        $nc = \strtoupper((string)\preg_replace('/[^A-Za-z0-9]/', '', (string)($GLOBALS['config']['app']['node_code'] ?? '')));
+        if ($nc === '') $nc = \strtoupper(\substr((string)\preg_replace('/[^A-Za-z0-9]/', '', (string)site_id()), 0, 3));
+        return '-'.\substr($nc, 0, 4);
     }
 
     private static function userNames(array $ids): array
@@ -166,10 +184,19 @@ final class RetailPayables
             'bill_date' => \substr((string)$openAt, 0, 10), 'total' => $open, 'returns' => 0]);
         $paid = self::paidByDoc($sid);
         $slip = self::openSlipByDoc($sid);
+        /* V218 — a purchase return WITHOUT a bill lowers the supplier balance;
+           here it is used against the oldest unpaid bill first, so the bills
+           add up to the ledger balance. */
+        $u = $p->prepare("SELECT COALESCE(SUM(r.total),0) FROM rtl_docs r WHERE r.tenant_id=? AND r.supplier_id=? AND r.doc_type='PRET'
+                            AND r.status='POSTED' AND r.deleted_at IS NULL
+                            AND (r.source_doc_id IS NULL OR NOT EXISTS (SELECT 1 FROM rtl_docs g WHERE g.id=r.source_doc_id AND g.doc_type='GRN'))");
+        $u->execute([$tid, $sid]);
+        $pool = self::money($u->fetchColumn());
         foreach ($rows as $r) {
             $total = self::money($r['total']); $ret = self::money($r['returns']);
             $pd = self::money($paid[$r['doc_id']] ?? 0);
             $bal = self::money($total - $ret - $pd);
+            if ($pool > 0.004 && $bal > 0.004) { $use = \min($pool, $bal); $ret = self::money($ret + $use); $bal = self::money($bal - $use); $pool = self::money($pool - $use); }
             if ($bal <= 0.004 && !$withPaid) continue;
             $due = \date('Y-m-d', \strtotime($r['bill_date'].' +'.$days.' days'));
             $out[] = ['doc_id' => $r['doc_id'], 'ref' => $r['ref'], 'bill_no' => (string)$r['bill_no'], 'bill_date' => $r['bill_date'],
@@ -811,4 +838,4 @@ final class RetailPayables
     }
 }
 
-// build: V212 build 2026-11-25
+// build: V218 build 2026-11-30

@@ -405,7 +405,7 @@ final class RetailPurchase
     private static function nextNo(PDO $p): string
     {
         /* Same numbering as every GRN (GRN-2026-0001) — one register. */
-        $year = \date('Y');
+        $year = RetailPayables::sideTag($p) === '' ? \date('Y') : \ltrim(RetailPayables::sideTag($p), '-').'-'.\date('Y');   /* V218: GRN-C-2026-0001 on the cloud */
         $q = $p->prepare("SELECT doc_no FROM rtl_docs WHERE tenant_id=? AND doc_type='GRN' AND doc_no LIKE ?
                            ORDER BY doc_no DESC LIMIT 1 FOR UPDATE");
         $q->execute([tenant_id(), 'GRN-'.$year.'-%']);
@@ -559,4 +559,4 @@ final class RetailPurchase
     }
 }
 
-// build: V208 build 2026-11-22
+// build: V218 build 2026-11-30

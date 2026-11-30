@@ -576,7 +576,8 @@ final class RetailDocs
     private static function nextNo(PDO $p, string $type): string
     {
         $pre  = self::TYPES[$type][0];
-        $year = \date('Y');
+        $tag  = RetailPayables::sideTag($p);   /* V218: GRN-C-2026-0001 on the cloud — never the same number as a shop PC */
+        $year = ($tag === '' ? '' : \ltrim($tag, '-').'-').\date('Y');
         for ($try = 0; $try < 12; $try++) {
             $q = $p->prepare("SELECT doc_no FROM rtl_docs WHERE tenant_id=? AND doc_type=? AND doc_no LIKE ?
                                ORDER BY doc_no DESC LIMIT 1");
@@ -598,4 +599,4 @@ final class RetailDocs
     }
 }
 
-// build: V208 build 2026-11-22
+// build: V218 build 2026-11-30

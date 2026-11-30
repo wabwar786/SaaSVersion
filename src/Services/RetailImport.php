@@ -212,6 +212,13 @@ final class RetailImport
                 $rowNo = (int)($r['row'] ?? 0);
                 $code  = \trim(\preg_replace('/[\x00-\x1F\x7F]/u', '', (string)($r['barcode'] ?? '')));
                 $name  = \trim(\preg_replace('/\s+/u', ' ', \preg_replace('/[\x00-\x1F\x7F]/u', '', (string)($r['name'] ?? ''))));
+                /* V218 — no proper barcode (empty / spaces): the screen asks for an
+                   automatic unique code. Name is required for these. */
+                if (!empty($r['auto']) && ($code === '' || \preg_match('/[^\x21-\x7E]/', $code))) {
+                    if ($name === '') { $res['errors'][] = ['row' => $rowNo, 'message' => 'No barcode and no name']; continue; }
+                    $code = RetailItems::nextCode($p);
+                    $res['auto'] = ($res['auto'] ?? 0) + 1;
+                }
                 if ($code === '') { $res['errors'][] = ['row' => $rowNo, 'message' => 'No barcode']; continue; }
                 if (\mb_strlen($code) > 64) { $res['errors'][] = ['row' => $rowNo, 'message' => 'Barcode too long']; continue; }
                 if (isset($seen[$code])) { $res['skipped']++; continue; }   /* qanoon 1: dohraya nahi */
@@ -290,4 +297,4 @@ final class RetailImport
     }
 }
 
-// build: V192 build 2026-11-13
+// build: V218 build 2026-11-30

@@ -13,6 +13,11 @@
 .maprow{display:grid;grid-template-columns:150px 1fr;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .maprow b{font-size:12.5px}.maprow small{display:block;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .maprow select{width:100%}
+.pick{margin-bottom:12px}.pick .lab{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px}
+.pickrow{display:flex;gap:8px;flex-wrap:wrap}
+.pk{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;border:1px solid var(--line);border-radius:9px;padding:6px 10px;font-size:13px;cursor:pointer;background:var(--surface);margin:0;white-space:nowrap}
+.pk.on{border-color:var(--brand,#1d6b4f);background:var(--brand-soft,#e7f3ee);font-weight:600}
+.pk input{width:auto!important;height:auto!important;margin:0!important}.pk small{color:var(--muted);font-weight:400}
 .prev{overflow:auto;max-height:300px;border:1px solid var(--line);border-radius:10px}
 .prev table{font-size:12px}.prev td,.prev th{white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis}
 .prev tr.hdr td{background:var(--warn-soft,#fff6e5);font-weight:700}
@@ -69,7 +74,9 @@
             <label class="mopt"><input type="radio" name="mode" value="combo"> Barcode and name are in <b>one</b> column (<code>barcode-name</code>)</label>
           </div>
           <div class="imp-grid" id="mGrid"></div>
-          <div class="note" style="margin-top:12px">Rules: a barcode is never duplicated. If the barcode is already in the system, only its <b>quantity</b> and <b>prices</b> change. An item with sale price 0 is imported as <b>Inactive</b>. A department that does not exist is created.</div>
+          <div id="mPick" style="margin-top:14px"></div>
+          <label class="mopt" style="margin-top:12px"><input type="checkbox" id="mAuto" checked> Item without a proper barcode (empty, or with spaces / special letters like "DOVE BODY LOTION 400ML"): give it an automatic unique code (100001, 100002…)</label>
+          <div class="note" style="margin-top:12px">Rules: same barcode twice in the file &rarr; the first row is imported, the next ones are <b>dropped</b>. Short codes (e.g. 0073, 1111) are accepted as they are. Quantity is the <b>current stock</b> &mdash; it becomes the opening stock. If the barcode is already in the system, only its <b>quantity</b> and <b>prices</b> change. An item with sale price 0 is imported as <b>Inactive</b>. A department, category or company that does not exist is created.</div>
           <div style="margin-top:12px;display:flex;gap:8px"><button class="btn primary" id="btnCheck">Check the rows &rarr;</button></div>
         </div>
       </section>
@@ -100,7 +107,7 @@
         <div class="panel-body">
           <div class="bar"><i id="rBar"></i></div>
           <div id="rText" style="margin-top:10px;font-size:13px"></div>
-          <div id="rDone" style="display:none;margin-top:12px;display:flex;gap:8px">
+          <div id="rDone" style="display:none;margin-top:12px;gap:8px">
             <a class="btn primary" href="products.html">Open Product Catalog</a>
             <button class="btn" id="btnErrCsv" style="display:none">Download rows that were not imported (CSV)</button>
           </div>
@@ -140,8 +147,8 @@
     {k:'combo',l:'Barcode + Name',h:'one column: barcode-name',combo:true},
     {k:'barcode',l:'Barcode',h:'required',split:true},
     {k:'name',l:'Item name',h:'required for new items',split:true},
-    {k:'cost',l:'Cost price'},{k:'sale',l:'Sale price',h:'0 = Inactive'},{k:'qty',l:'Quantity (stock)'},
-    {k:'department',l:'Department'},{k:'category',l:'Category'},{k:'brand',l:'Brand'},
+    {k:'cost',l:'Cost price'},{k:'sale',l:'Sale price',h:'0 = Inactive'},{k:'qty',l:'Quantity (current stock)'},
+    {k:'department',l:'Department',pick:1},{k:'category',l:'Category',pick:1},{k:'brand',l:'Company'},
     {k:'wholesale',l:'Wholesale price'},{k:'unit',l:'Unit',h:'PCS, KG, L...'},{k:'tax',l:'Tax %'},
     {k:'min_stock',l:'Reorder level'},{k:'mrp',l:'MRP'}
   ];
@@ -169,7 +176,7 @@
   function num(v){
     if(v==null||v==='') return null;
     if(typeof v==='number') return v;
-    var s=String(v).replace(/,/g,'').replace(/rs\.?|pkr/ig,'').trim();
+    var s=String(v).replace(/,/g,'').replace(/%/g,'').replace(/rs\.?|pkr/ig,'').trim();
     if(s==='') return null;
     var n=Number(s); return isFinite(n)?n:NaN;
   }
@@ -180,7 +187,9 @@
     var f=this.files[0]; if(!f) return;
     var rd=new FileReader();
     rd.onload=function(e){
-      try{ wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:false}); }
+      /* V218 — a CSV is read as text: "0073" stays 0073 (it was turning into 73,
+         so 0073 and 73 looked like the same barcode). Excel files keep their cells. */
+      try{ wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:false,raw:/\.csv$/i.test(f.name)}); }
       catch(err){ toast('Could not read the file: '+err.message,true); return; }
       $('fSheet').innerHTML=wb.SheetNames.map(function(n){return '<option>'+esc(n)+'</option>'}).join('');
       loadSheet();
@@ -241,11 +250,24 @@
   function paintMap(){
     var opts=function(sel){ return '<option value="">— not in file —</option>'+cols.map(function(c){
       return '<option value="'+c.i+'"'+(String(sel)===String(c.i)?' selected':'')+'>'+c.letter+': '+esc(c.head||'(no name)')+'</option>'}).join(''); };
-    $('mGrid').innerHTML=FIELDS.filter(function(f){ return mode==='combo'? !f.split : !f.combo; }).map(function(f){
+    $('mGrid').innerHTML=FIELDS.filter(function(f){ return (mode==='combo'? !f.split : !f.combo) && !f.pick; }).map(function(f){
       var c=map[f.k]!=null?cols[map[f.k]]:null;
       return '<div class="maprow"><div><b>'+esc(f.l)+'</b><small>'+esc(f.h||'')+'</small></div><div>'+
         '<select data-map="'+f.k+'">'+opts(map[f.k])+'</select><small>'+(c?esc(c.samples.join(' · ')||'(empty)'):'&nbsp;')+'</small></div></div>';
     }).join('');
+    /* V218 — department / category: tick the column it comes from */
+    $('mPick').innerHTML=FIELDS.filter(function(f){return f.pick}).map(function(f){
+      var none=map[f.k]==null;
+      return '<div class="pick"><div class="lab">Make the '+f.l.toUpperCase()+' from this column (tick one)</div><div class="pickrow">'+
+        cols.map(function(c){ var on=map[f.k]===c.i;
+          return '<label class="pk'+(on?' on':'')+'"><input type="checkbox" data-pick="'+f.k+'" value="'+c.i+'"'+(on?' checked':'')+'> '+c.letter+': '+esc(c.head||'(no name)')+
+            (on&&c.samples.length?' <small>'+esc(c.samples.join(' · '))+'</small>':'')+'</label>'; }).join('')+
+        '<label class="pk'+(none?' on':'')+'"><input type="checkbox" data-pick="'+f.k+'" value=""'+(none?' checked':'')+'> No '+f.l.toLowerCase()+'</label></div></div>';
+    }).join('');
+    document.querySelectorAll('[data-pick]').forEach(function(b){ b.onchange=function(){
+      var k=this.getAttribute('data-pick');
+      if(this.value===''||!this.checked) delete map[k]; else map[k]=Number(this.value);
+      paintMap(); }; });
     document.querySelectorAll('[data-map]').forEach(function(s){ s.onchange=function(){
       var k=this.getAttribute('data-map'); if(this.value==='') delete map[k]; else map[k]=Number(this.value); paintMap(); }; });
   }
@@ -328,20 +350,22 @@
     rows.forEach(function(o){
       o.notes=[]; o.status='new';
       if(o.skip){ o.status='skip'; return; }
-      if(!o.barcode){ o.status='error'; o.notes.push('No barcode'); return; }
+      o.auto=false;
+      if(!o.barcode||/[^\x21-\x7E]/.test(o.barcode)){
+        if(!$('mAuto').checked){ o.status='error'; o.notes.push(o.barcode?'Barcode has spaces or special letters':'No barcode'); return; }
+        if(!o.name){ o.status='error'; o.notes.push('No barcode and no name'); return; }
+        o.auto=true; o.notes.push('Automatic code'+(o.barcode?' (was "'+o.barcode+'")':''));
+      }
       ['cost','sale','qty','wholesale','tax','min_stock','mrp'].forEach(function(k){ if(typeof o[k]==='number'&&isNaN(o[k])){ o.status='error'; o.notes.push(k+' is not a number'); } });
       if(o.status==='error') return;
       if(typeof o.cost==='number'&&o.cost<0||typeof o.sale==='number'&&o.sale<0){ o.status='error'; o.notes.push('Negative price'); return; }
-      var f=first[o.barcode];
-      if(f){
-        var same=['name','cost','sale','qty','department'].every(function(k){return String(f[k])===String(o[k])});
-        if(same){ o.status='skip'; o.notes.push('Same as row '+f.row+' (duplicate) — imported once'); return; }
-        o.status='check'; o.notes.push('Barcode also on row '+f.row+' with different data — choose one');
-        if(o.ok){ o.status='error'; o.notes=['Barcode repeated: skip one of the rows']; }
-        return;
-      }
-      first[o.barcode]=o;
-      var ex=existing[o.barcode];
+      /* same barcode again -> dropped; the same wrong "barcode" text twice is the same item too */
+      var key=o.auto?(o.barcode?'auto:'+o.barcode:null):o.barcode;
+      var f=key?first[key]:null;
+      if(f){ o.status='skip'; o.dropped=true; o.notes=['Dropped — same barcode as row '+f.row]; return; }
+      o.dropped=false;
+      if(key) first[key]=o;
+      var ex=o.auto?null:existing[o.barcode];
       if(ex){ o.status='update'; o.notes.push('In system: '+ex.name+' — only qty & price change'); }
       else if(!o.name){ o.status='error'; o.notes.push('No item name'); return; }
       if(o.unsure&&!o.ok&&!ex){ o.status='check'; o.notes.unshift('Barcode/name split not certain — correct it or tick OK'); }
@@ -351,12 +375,14 @@
       if(typeof o.qty==='number'&&o.qty!==Math.round(o.qty)) o.notes.push('Fractional qty');
     });
   }
-  function counts(){ var c={all:rows.length,new:0,update:0,check:0,error:0,skip:0}; rows.forEach(function(o){c[o.status]++}); return c; }
+  function counts(){ var c={all:rows.length,new:0,update:0,check:0,error:0,skip:0,dropped:0,auto:0,zero:0};
+    rows.forEach(function(o){c[o.status]++; if(o.status==='skip'&&o.dropped)c.dropped++;
+      if(o.status==='new'||o.status==='update'){ if(o.auto)c.auto++; if(typeof o.sale==='number'&&o.sale<=0)c.zero++; } }); return c; }
   var TABS=[['all','All'],['new','New'],['update','Already in system'],['check','Check'],['error','Errors'],['skip','Skipped']];
   function paintCheck(){
     var c=counts();
     $('cSub').textContent=c.all+' rows read. Rows marked "Check" need you: correct the barcode/name, tick OK, or skip.';
-    $('cKpis').innerHTML=[['New items',c.new,'ok'],['Update qty & price',c.update,'info'],['Check',c.check,'warn'],['Errors',c.error,'danger'],['Skipped',c.skip,'']]
+    $('cKpis').innerHTML=[['New items',c.new,'ok'],['Update qty & price',c.update,'info'],['Dropped — same barcode',c.dropped,''],['Auto code given',c.auto,'info'],['Price 0 (Inactive)',c.zero,'warn'],['Check',c.check,'warn'],['Errors',c.error,'danger'],['Skipped',c.skip,'']]
       .map(function(k){return '<div class="kpi '+k[2]+'"><div class="lab">'+k[0]+'</div><div class="val">'+k[1]+'</div></div>'}).join('');
     $('cTabs').innerHTML=TABS.map(function(t){return '<button data-tab="'+t[0]+'" class="'+(tab===t[0]?'on':'')+'">'+t[1]+' ('+c[t[0]]+')</button>'}).join('');
     var list=rows.filter(function(o){return tab==='all'||o.status===tab});
@@ -367,6 +393,7 @@
       var act='';
       if(o.status==='check'&&o.unsure) act+='<button class="btn sm" data-ok="'+i+'">OK</button> ';
       act+=o.skip?'<button class="btn sm" data-unskip="'+i+'">Undo skip</button>':'<button class="btn sm" data-skip="'+i+'">Skip</button>';
+      if(o.dropped) act='';
       return '<tr><td>'+o.row+'</td>'+
         '<td>'+(edit?'<input class="rowin" data-e="barcode" data-i="'+i+'" value="'+esc(o.barcode)+'">':esc(o.barcode))+'</td>'+
         '<td>'+(edit?'<input class="rowin" data-e="name" data-i="'+i+'" value="'+esc(o.name)+'" style="min-width:240px">':esc(o.name))+'</td>'+
@@ -411,7 +438,7 @@
     $('pRun').scrollIntoView({behavior:'smooth'});
     var tot={created:0,updated:0,inactive:0,skipped:0}, i=0, B=200; failed=[];
     rows.filter(function(o){return o.status==='check'||o.status==='error'}).forEach(function(o){ failed.push({row:o.row,barcode:o.barcode,name:o.name,reason:o.notes.join('; ')}); });
-    function pack(o){ var x={row:o.row,barcode:o.barcode,name:o.name};
+    function pack(o){ var x={row:o.row,barcode:o.auto?'':o.barcode,name:o.name}; if(o.auto) x.auto=1;
       ['cost','sale','qty','wholesale','tax','min_stock','mrp'].forEach(function(k){ if(typeof o[k]==='number'&&!isNaN(o[k])) x[k]=o[k]; });
       ['department','category','brand','unit'].forEach(function(k){ if(o[k]) x[k]=o[k]; }); return x; }
     function next(){
@@ -450,4 +477,4 @@
 </body>
 </html>
 
-<!-- build: V192 build 2026-11-13 -->
+<!-- build: V218 build 2026-11-30 -->

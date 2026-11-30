@@ -20,6 +20,9 @@ final class Sync
     /** Column existence cache per table. */
     private static array $colCache = [];
 
+    /** V218 — retail supplier payables (RetailPayables::ensureSchema makes them). */
+    public const PAYABLE_TABLES = ['rtl_pay_slips', 'rtl_pay_slip_bills', 'rtl_supplier_payments', 'rtl_supplier_pay_alloc', 'rtl_doc_prints'];
+
     /** Aakhri connectivity error (diagnostics ke liye). */
     public static string $lastError = '';
 
@@ -268,14 +271,60 @@ final class Sync
             'user_module_access', 'user_form_permissions',
             'site_settings',
         ];
+        /* V218 — RETAIL SYNC. The offline package's own lists never had the
+           supermarket tables, and the cloud refused every rtl_* table, so a
+           retail shop PC never sent its sales, stock, purchases or supplier
+           payments up. Now, ONLY on a retail business's shop PC:
+             PUSH: every rtl_* table (sales, stock moves, purchases, returns,
+                   supplier ledger, payment slips, CPV / BPV ...);
+             PULL: catalogue master data + supplier ledger + payables, so a
+                   CPV / BPV made by Accounts on the cloud reaches the shop.
+           Restaurant shop PCs get nothing new here. Numbers made on a shop PC
+           carry its code (PS-S1-000001), so the two sides never clash. */
+        $forceBy = ['push_tables' => $force, 'pull_tables' => $force];
+        if (self::isRetailNode()) {
+            $forceBy['push_tables'] = \array_merge($force, self::retailTables());
+            $forceBy['pull_tables'] = \array_merge($force, ['rtl_departments', 'rtl_categories', 'rtl_brands', 'rtl_products',
+                'rtl_product_barcodes', 'rtl_product_uom', 'units', 'suppliers', 'rtl_supplier_ledger',
+                'rtl_docs', 'rtl_doc_lines'], self::PAYABLE_TABLES);   /* docs: a bill entered on the cloud shows in the shop's Supplier Payment too */
+        }
         foreach (['push_tables', 'pull_tables'] as $k) {
             $list = (array)($c[$k] ?? []);
             if ($list) {
-                foreach ($force as $t) if (!in_array($t, $list, true)) $list[] = $t;
+                foreach ($forceBy[$k] as $t) if (!in_array($t, $list, true)) $list[] = $t;
             }
             $c[$k] = $list;
         }
         return $c;
+    }
+
+    /** V218 — is this a shop PC of a RETAIL business? (never true on the cloud) */
+    private static ?bool $retailNode = null;
+    private static function isRetailNode(): bool
+    {
+        if (self::$retailNode !== null) return self::$retailNode;
+        if ((string)($GLOBALS['config']['app']['role'] ?? '') === 'cloud') return self::$retailNode = false;
+        $tid = (string)($GLOBALS['config']['app']['tenant_id'] ?? '');
+        if ($tid === '') return self::$retailNode = false;
+        try {
+            $q = DB::pdo()->prepare("SELECT industry_code FROM tenants WHERE id=? LIMIT 1");
+            $q->execute([$tid]);
+            return self::$retailNode = \strtoupper((string)$q->fetchColumn()) === 'RETAIL';
+        } catch (\Throwable $e) { return self::$retailNode = false; }
+    }
+
+    /** Every rtl_* table on this computer that sync can follow (has updated_at / created_at). */
+    private static function retailTables(): array
+    {
+        $out = [];
+        try {
+            if (self::isRetailNode()) { try { RetailPayables::ensureSchema(); } catch (\Throwable $e) {} }
+            foreach (DB::pdo()->query("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()
+                                        AND table_name LIKE 'rtl\\_%' ORDER BY table_name")->fetchAll(PDO::FETCH_COLUMN) as $t) {
+                if (self::tsColumn((string)$t)) $out[] = (string)$t;
+            }
+        } catch (\Throwable $e) {}
+        return $out;
     }
 
     /** UI ke liye: sync kyun band hai, saaf wajah. */
@@ -502,6 +551,10 @@ final class Sync
     {
         self::$lastKept = 0;
         if (!$rows) return 0;
+        /* V218 — payables tables are made on first use; rows arriving first make them. */
+        if (\in_array($table, self::PAYABLE_TABLES, true) && !self::tableExists($table)) {
+            try { RetailPayables::ensureSchema(); self::$colCache = []; } catch (\Throwable $e) {}
+        }
         if (!self::tableExists($table)) {
             // Yeh bhi ek KHAMOSH rasta tha: table cloud par mojood na ho to
             // chupchaap 0 wapas aata tha - node ko "rejected" dikhta, wajah
@@ -2137,4 +2190,4 @@ final class Sync
     }
 }
 
-// build: V207 build 2026-11-22
+// build: V218 build 2026-11-30
