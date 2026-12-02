@@ -2238,6 +2238,7 @@ function slipLines(kind,lines,info){
   L.push({sep:1});
   L.push({t:ST.ntn?'SALES TAX INVOICE':'SALES INVOICE',a:'C',b:1});
   if(info&&info.unpaid)L.push({t:'*** BILL - UNPAID (NOT A RECEIPT) ***',a:'C',b:1});
+  if(info&&info.dup)L.push({t:'*** DUPLICATE COPY ***',a:'C',b:1});   /* V219 */
   L.push({sep:1});
   var who=String((info&&info.table)||curTable||''), cs=String((info&&info.cashier)||(window.APP_USER&&APP_USER.name)||'');
   if(cs)who=who?(who+' / '+cs):cs;
@@ -2254,7 +2255,7 @@ function slipLines(kind,lines,info){
   L.push({lr:['Subtotal',amt(t.sub)]});
   if(t.disc)L.push({lr:['Discount','-'+amt(t.disc)]});
   if(t.svc)L.push({lr:['Service',amt(t.svc)]});
-  if(t.tax)L.push({lr:['Tax '+orderTax+'%'+(t.inclusive?' incl.':''),amt(t.tax)]});
+  if(t.tax)L.push({lr:['Tax '+((info&&info.taxPct!=null)?info.taxPct:orderTax)+'%'+(t.inclusive?' incl.':''),amt(t.tax)]});
   if(t.dlv)L.push({lr:['Delivery',amt(t.dlv)]});
   if(info&&info.rcv!=null&&!info.unpaid){L.push({lr:['Paid',amt(info.rcv)]});L.push({lr:['Change',amt(Math.max(0,info.rcv-t.grand))]});}
   L.push({sep:1});
@@ -2485,6 +2486,7 @@ function slipHtml(kind,lines,info){
       +'<div class="doc">'+(ST.ntn?'SALES TAX INVOICE':'SALES INVOICE')+'</div>'
       /* V204 — payment se pehle ki parchi: saaf likha ho ke yeh raseed nahi */
       +(info&&info.unpaid?'<div class="doc" style="font-weight:800">*** BILL — UNPAID (NOT A RECEIPT) ***</div>':'')
+      +(info&&info.dup?'<div class="doc" style="font-weight:800">*** DUPLICATE COPY ***</div>':'')   /* V219 */
       +'<div class="srule"></div>'
       +'<table class="binfo">'
         +'<tr><td>Invoice '+esc(billShow((info&&info.billNo)||billNo))+'</td>'
@@ -2583,7 +2585,7 @@ function slipHtml(kind,lines,info){
       /* Tax ke sath uska % bhi — customer aur auditor dono ko foran
          pata chale ke kis rate par laga hai. Inclusive mein "incl."
          likha jata hai, kyunke wo raqam subtotal ke ANDAR hai. */
-      +(t.tax?('<tr><td>Tax '+orderTax+'%'+(t.inclusive?' incl.':'')
+      +(t.tax?('<tr><td>Tax '+((info&&info.taxPct!=null)?info.taxPct:orderTax)+'%'+(t.inclusive?' incl.':'')
                +'</td><td class="r">'+amt(t.tax)+'</td></tr>'):'')
       /* V171 — delivery charge TAX KE BAAD, kyunke wo tax ke baad jurta
          hai. Customer ko parchi par wahi tarteeb dikhni chahiye jo
@@ -3116,9 +3118,21 @@ $('#dupBtn').onclick=function(){
        se asal items aur asli tax server se nikal kar wohi 80mm shakl
        banata hai jo pehli dafa chhapi thi. Duplicate ab wohi hai.
        ============================================================ */
+    /* V219 — DUPLICATE BHI CLOSE BILL KI TARAH CHHAPTA HAI.
+       PDF naye tab mein khulti thi; browser ka PDF viewer printer driver
+       ka page size (thermal ~279mm) leta hai, is liye har duplicate par
+       lamba kaghaz nikalta tha aur Ctrl+P bhi karna parta tha. Ab server
+       se asli items/raqam (`pos-bill-copy`) aate hain aur wahi printBill()
+       chalta hai jo Close bill par: seedha bill printer, warna browser
+       print jis ki lambai auto hai. Upar "*** DUPLICATE COPY ***". */
     Array.prototype.forEach.call(ov.querySelectorAll('[data-dup]'),function(b){b.onclick=function(){
       var x=bills[this.dataset.dup];
-      window.open('/api.php?action=bill-pdf&dup=1&bill='+encodeURIComponent(x.id||x.billNo),'_blank');   /* V202 — DUPLICATE COPY */
+      var r=api('pos-bill-copy&bill='+encodeURIComponent(x.billNo||x.id));   /* list `id` is the bill number */
+      if(!r||!r.ok||!r.bill){toast((r&&r.message)||'Bill could not be loaded');return;}
+      var c=r.bill;
+      if(!c.lines||!c.lines.length){toast('This bill has no items to print');return;}
+      printBill('BILL',c.lines,{billNo:c.billNo,mode:c.mode,table:c.table,cashier:c.cashier,t:c.t,pay:c.pay,rcv:c.rcv,
+        fbrNo:c.fbrNo,taxPct:c.taxPct,at:(function(){var d=new Date(String(c.at||'').replace(' ','T').slice(0,19));return isNaN(d)?String(c.at||''):d.toLocaleString();})(),dup:true},'BILL');
     }});
   }
   bind();
@@ -4205,4 +4219,4 @@ boot();
 <script src="/item_dialog.js?b=v19"></script>
 </body>
 </html>
-<!-- build: V216 build 2026-11-29 -->
+<!-- build: V219 build 2026-12-02 -->

@@ -843,6 +843,57 @@ case 'pos-bills-on':needLogin();Auth::requireModule('pos');
  $d0=preg_replace('/[^0-9\-]/','',(string)($_GET['date']??''));
  if($d0===''||!preg_match('/^\d{4}-\d{2}-\d{2}$/',$d0)) $d0=date('Y-m-d');
  ok(['date'=>$d0,'bills'=>PageData::billsOn($d0)]);
+/* ============================================================
+   V219 — DUPLICATE BILL, ASAL BILL KI TARAH CHHAPTA HAI.
+   Pehle Duplicate server ki PDF (bill-pdf) naye tab mein kholta tha.
+   Browser ka PDF viewer printer driver ka page size leta hai (thermal
+   driver ~279mm), is liye har duplicate par poora lamba kaghaz nikalta
+   tha, aur Ctrl+P bhi karna parta tha. Ab yeh action band bill ke asli
+   items aur raqam deta hai; POS unhen wahi printBill() se chhapta hai jo
+   Close bill par chalta hai: seedha bill printer (kaghaz bill par khatam,
+   phir cut), warna browser print jis ki lambai auto hai.
+   Pehra: wahi Scope::orderWhere — cashier sirf apne bill, manager sab;
+   site ki shart. Har reprint Audit log mein (BILL_REPRINT).
+   ============================================================ */
+case 'pos-bill-copy':needLogin();Auth::requireModule('pos');
+ $bill=preg_replace('/[^0-9A-Za-z-]/','',(string)($_GET['bill']??''));
+ $oid=preg_replace('/[^0-9A-Za-z-]/','',(string)($_GET['id']??''));
+ if($bill===''&&$oid==='')fail('A bill number is required');
+ $p=DB::pdo();
+ [$sw,$sa]=\Aio\Services\Scope::orderWhere('o');
+ $oq=$p->prepare("SELECT o.id,o.bill_no,o.service_mode,o.order_status,o.subtotal,o.discount_amount,o.service_charge,COALESCE(o.delivery_charge,0) delivery_charge,
+                         o.tax_amount,o.grand_total,o.paid_amount,o.closed_at,o.created_at,o.fiscal_invoice_no,
+                         COALESCE(dt.display_name,dt.table_code) tbl,u.full_name cashier
+                    FROM orders o LEFT JOIN dining_tables dt ON dt.id=o.table_id LEFT JOIN users u ON u.id=o.created_by_user_id
+                   WHERE o.site_id=? AND ".($oid!==''?"o.id=?":"o.bill_no=?")." AND $sw ORDER BY o.created_at DESC LIMIT 1");
+ $oq->execute(array_merge([site_id(),$oid!==''?$oid:$bill],$sa));$o=$oq->fetch();
+ if(!$o)fail('Bill not found',404);
+ if((string)$o['order_status']!=='CLOSED')fail('This bill is not closed yet — print it from the bill screen');
+ $iq=$p->prepare("SELECT oi.qty,oi.unit_price,oi.line_total,COALESCE(oi.item_name_snapshot,mi.name) nm,oi.variant_name_snapshot vn,oi.kitchen_note
+                    FROM order_items oi LEFT JOIN menu_items mi ON mi.id=oi.menu_item_id WHERE oi.order_id=? AND oi.status='ACTIVE' ORDER BY oi.created_at");
+ $iq->execute([$o['id']]);
+ $lines=[];
+ foreach($iq->fetchAll() as $it){
+   $nm=(string)$it['nm'].((string)($it['vn']??'')!==''?' ('.$it['vn'].')':'');
+   $lines[]=['name'=>$nm,'qty'=>(float)$it['qty'],'price'=>(float)$it['unit_price'],'note'=>(string)($it['kitchen_note']??'')];
+ }
+ $pq=$p->prepare("SELECT GROUP_CONCAT(DISTINCT pm.name ORDER BY pm.name SEPARATOR ' + ') m, COALESCE(SUM(COALESCE(py.received_amount,py.amount)),0) rcv
+                    FROM payments py LEFT JOIN payment_methods pm ON pm.id=py.payment_method_id WHERE py.order_id=? AND py.status<>'VOID'");
+ $pay=['m'=>'','rcv'=>0];try{$pq->execute([$o['id']]);$pay=$pq->fetch()?:$pay;}catch(Throwable $e){}
+ $sub=(float)$o['subtotal'];$disc=(float)$o['discount_amount'];$svc=(float)$o['service_charge'];$tax=(float)$o['tax_amount'];
+ $base=$sub-$disc+$svc;
+ $rcv=(float)$pay['rcv']; if($rcv<(float)$o['grand_total']) $rcv=max($rcv,(float)$o['paid_amount'],(float)$o['grand_total']);
+ /* tax andar shamil (inclusive) ho to grand = base; rate tax ko baqi raqam par */
+ $incl=$tax>0 && abs($base+(float)$o['delivery_charge']-(float)$o['grand_total'])<0.5;
+ $net=$incl?$base-$tax:$base; $taxPct=$net>0?round($tax/$net*100,1):0;
+ if(abs($taxPct-round($taxPct))<0.06)$taxPct=(int)round($taxPct);
+ try{ \Aio\Services\Audit::log('BILL_REPRINT','pos',['id'=>$o['id'],'label'=>'Bill '.$o['bill_no']]); }catch(Throwable $e){}
+ ok(['bill'=>['id'=>$o['id'],'billNo'=>(string)$o['bill_no'],'mode'=>(string)$o['service_mode'],'table'=>(string)($o['tbl']??''),
+   'cashier'=>(string)($o['cashier']??''),'at'=>(string)($o['closed_at']?:$o['created_at']),'fbrNo'=>(string)($o['fiscal_invoice_no']??''),
+   'pay'=>(string)($pay['m']??''),'rcv'=>round($rcv,2),'taxPct'=>$taxPct,
+   't'=>['sub'=>$sub,'disc'=>$disc,'svc'=>$svc,'tax'=>$tax,'dlv'=>(float)$o['delivery_charge'],'grand'=>(float)$o['grand_total'],'inclusive'=>$incl],
+   'lines'=>$lines]]);
+
 case 'pos-diagnostics':needLogin();$p=DB::pdo();$out=['tenant_id'=>tenant_id(),'site_id'=>site_id(),'role'=>cfg('app.role')];
 $sq=$p->prepare("SELECT name FROM sites WHERE id=?");$sq->execute([site_id()]);$out['site_name']=$sq->fetchColumn()?:'(site row missing!)';
 $c=function($sql,$a)use($p){$q=$p->prepare($sql);$q->execute($a);return (int)$q->fetchColumn();};
