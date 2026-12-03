@@ -194,9 +194,10 @@ final class PageData {
     }catch(\Throwable $e){$hasItemSort=false;}
   }
   $itemOrder=$hasItemSort?'mi.sort_order,':'';
-  $q=$p->prepare("SELECT mi.id,mi.name,mi.description,mi.item_type,mi.base_price,mi.image_url,mc.name category,(SELECT COUNT(*) FROM menu_item_variants v WHERE v.menu_item_id=mi.id AND v.is_active=1) variants FROM menu_items mi LEFT JOIN menu_categories mc ON mc.id=mi.category_id WHERE mi.site_id=? AND mi.is_active=1 AND mi.is_pos=1 AND mi.deleted_at IS NULL ORDER BY COALESCE(mc.sort_order,999),mc.name,$itemOrder mi.name");$q->execute([site_id()]);
+  $kotCol=MenuItemService::ensureKotColumn($p);   /* V220 */
+  $q=$p->prepare("SELECT mi.id,mi.name,mi.description,mi.item_type,mi.base_price,mi.image_url,".($kotCol?'mi.kot_print':'1 kot_print').",mc.name category,(SELECT COUNT(*) FROM menu_item_variants v WHERE v.menu_item_id=mi.id AND v.is_active=1) variants FROM menu_items mi LEFT JOIN menu_categories mc ON mc.id=mi.category_id WHERE mi.site_id=? AND mi.is_active=1 AND mi.is_pos=1 AND mi.deleted_at IS NULL ORDER BY COALESCE(mc.sort_order,999),mc.name,$itemOrder mi.name");$q->execute([site_id()]);
   $rows=$q->fetchAll();
-  $products=[];$i=0;foreach($rows as $x){$products[]=['id'=>$x['id'],'name'=>$x['name'],'cat'=>$x['category']?:'General','price'=>(float)$x['base_price'],'weighted'=>$x['item_type']==='WEIGHTED','unit'=>$x['item_type']==='WEIGHTED'?'KG':'','pizza'=>($x['category']??'')==='Pizza'||(int)$x['variants']>0,'desc'=>$x['description']??'','img'=>($x['image_url']?:('assets/menu_'.str_pad((string)(($i%12)+1),2,'0',STR_PAD_LEFT).'.jpg')),'variants'=>[]];$i++;}
+  $products=[];$i=0;foreach($rows as $x){$products[]=['id'=>$x['id'],'name'=>$x['name'],'cat'=>$x['category']?:'General','price'=>(float)$x['base_price'],'weighted'=>$x['item_type']==='WEIGHTED','unit'=>$x['item_type']==='WEIGHTED'?'KG':'','pizza'=>($x['category']??'')==='Pizza'||(int)$x['variants']>0,'desc'=>$x['description']??'','img'=>($x['image_url']?:('assets/menu_'.str_pad((string)(($i%12)+1),2,'0',STR_PAD_LEFT).'.jpg')),'variants'=>[],'kot'=>(int)$x['kot_print']!==0];$i++;}
   if($products){$vq=$p->prepare("SELECT menu_item_id,name,price FROM menu_item_variants WHERE site_id=? AND is_active=1 ORDER BY sort_order");$vq->execute([site_id()]);$vmap=[];foreach($vq->fetchAll() as $v){$vmap[$v['menu_item_id']][]=['name'=>$v['name'],'price'=>(float)$v['price']];}foreach($products as &$pp){if(!empty($vmap[$pp['id']])){$pp['variants']=$vmap[$pp['id']];$pp['pizza']=true;}}unset($pp);}
   $pr=$p->prepare("SELECT p.id,p.name,p.station_code FROM printers p WHERE p.site_id=? AND p.is_active=1 AND p.printer_type='KITCHEN'");$pr->execute([site_id()]);$printers=[];foreach($pr->fetchAll() as $x){$key=strtolower($x['station_code']?:'main');$printers[$key]=['id'=>$x['id'],'name'=>$x['name'],'station'=>$x['station_code']?:'Kitchen'];}
   $mc=$p->prepare("SELECT mc.id,mc.name,COALESCE(LOWER(NULLIF(p.station_code,'')),'main') printer FROM menu_categories mc LEFT JOIN menu_category_printer_routes r ON r.category_id=mc.id AND r.is_active=1 AND r.is_primary=1 LEFT JOIN printers p ON p.id=r.printer_id WHERE mc.site_id=? AND mc.deleted_at IS NULL ORDER BY mc.sort_order");$mc->execute([site_id()]);/* `id` bhi — delete ke liye naam se dhoondna parta tha. */
@@ -437,4 +438,4 @@ final class PageData {
  private static function modeLabel(string $m):string{return ['DINE_IN'=>'Dine In','TAKEAWAY'=>'Takeaway','DELIVERY'=>'Home Delivery'][$m]??$m;}
 }
 
-// build: V206 build 2026-11-18
+// build: V220 build 2026-12-03

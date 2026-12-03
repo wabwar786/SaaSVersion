@@ -174,6 +174,7 @@ final class MenuItemService
                is liye ??99 ka sahara: column na ho to screen par 99
                nazar aata hai (wahi default). */
             'sort_order'=> (int)($r['sort_order'] ?? 99),
+            'kot_print'=> (int)($r['kot_print'] ?? 1) !== 0,   /* V220 */
             'variants' => $vq->fetchAll(PDO::FETCH_ASSOC),
             'inventory'=> [
                 'mode'        => $mode,
@@ -259,6 +260,7 @@ final class MenuItemService
            ============================================================ */
         $hasSort = self::hasSortColumn($p);
         $sort    = max(0, (int)($d['sort_order'] ?? 99));
+        self::ensureKotColumn($p);   /* V220 — ALTER kabhi transaction ke andar nahi (MySQL wahin commit kar deta hai) */
 
         DB::tx(function (PDO $p) use (&$id, $created, $d, $cid, $name, $itemType,
                                       $consumption, $directId, $directQty, $price,
@@ -291,6 +293,12 @@ final class MenuItemService
                     $hasSort ? [$sort] : [],
                     [$id, site_id()]
                 ));
+            }
+
+            /* V220 — Kitchen print (KOT) Yes / No. */
+            if (\array_key_exists('kot_print', $d) && self::ensureKotColumn($p)) {
+                $p->prepare("UPDATE menu_items SET kot_print=? WHERE id=? AND site_id=?")
+                  ->execute([empty($d['kot_print']) ? 0 : 1, $id, site_id()]);
             }
 
             /* Variants — poori list dobara likhi jati hai. Purani ko
@@ -363,6 +371,27 @@ final class MenuItemService
      * pehle aa sakti hai — aur us waqt column ko query mein daalna
      * poore menu screen ko tor deta.
      */
+    /**
+     * V220 — `menu_items.kot_print`: 1 = KOT par kitchen parchi banti hai
+     * (sab ka default), 0 = item bill par aata hai magar kitchen nahi jata
+     * (raita, salad, cold drink, paani). Column na ho to yahin ban jata hai
+     * (purana shop PC / migration se pehle ki request); kuch na ho sake to
+     * false — tab sab items pehle ki tarah kitchen jate hain.
+     */
+    public static function ensureKotColumn(PDO $p): bool
+    {
+        static $has = null;
+        if ($has !== null) return $has;
+        try {
+            $q = $p->prepare("SELECT COUNT(*) FROM information_schema.columns
+                               WHERE table_schema=DATABASE() AND table_name='menu_items' AND column_name='kot_print'");
+            $q->execute();
+            if (!(int)$q->fetchColumn()) $p->exec("ALTER TABLE menu_items ADD COLUMN kot_print TINYINT(1) NOT NULL DEFAULT 1");
+            $has = true;
+        } catch (\Throwable $e) { $has = false; }
+        return $has;
+    }
+
     private static function hasSortColumn(PDO $p): bool
     {
         static $has = null;
@@ -561,4 +590,4 @@ final class MenuItemService
     }
 }
 
-// build: V149 build 2026-10-12
+// build: V220 build 2026-12-03

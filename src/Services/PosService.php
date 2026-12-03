@@ -335,7 +335,7 @@ final class PosService {
     catch(\Throwable $e){ return ''; }
  }
 
- public static function sendKot(array $d,array $items): array { return self::txRetry(function(PDO $p)use($d,$items){self::lockSite($p);/* V197 */$order=self::ensureOpenOrder($p,$d);$pending=[];$keep=[];foreach(self::posItems($items) as $i){$row=self::upsertOrderItem($p,$order,$i);$i['name']=$row['item_name_snapshot'];/* V203 */$keep[]=(string)$row['id'];$pd=max(0,(float)$row['qty']-(float)$row['sent_qty']);if($pd>0)$pending[]=['row'=>$row,'pending'=>$pd,'input'=>$i];}
+ public static function sendKot(array $d,array $items): array { $kotCol=MenuItemService::ensureKotColumn(DB::pdo());/* V220 — transaction se pehle */ return self::txRetry(function(PDO $p)use($d,$items,$kotCol){self::lockSite($p);/* V197 */$order=self::ensureOpenOrder($p,$d);$pending=[];$keep=[];foreach(self::posItems($items) as $i){$row=self::upsertOrderItem($p,$order,$i);$i['name']=$row['item_name_snapshot'];/* V203 */$keep[]=(string)$row['id'];$pd=max(0,(float)$row['qty']-(float)$row['sent_qty']);if($pd>0)$pending[]=['row'=>$row,'pending'=>$pd,'input'=>$i];}
     /* V190 — KOT par bhi poora hisaab likho, sirf items nahi.
        Pehle yahan raqam ko haath hi nahi lagta tha: kitchen bhejne ke
        baad bill DB mein svc 0 / disc 0 / total 0 ka khara rehta tha.
@@ -345,8 +345,15 @@ final class PosService {
     self::writeTotals($p,$order,$d,0);
     $rev=self::bumpRev($p,$order);   /* V197 */
     if(!$pending)return ['order_id'=>$order,'sent'=>0,'bill_no'=>self::billOf($p,$order),'line_ids'=>$keep,'rev'=>$rev,
-                         'shift_id'=>(string)(self::shiftFor($p,$d) ?? '')];$groups=[];$noPrinter=[];
+                         'shift_id'=>(string)(self::shiftFor($p,$d) ?? '')];$groups=[];$noPrinter=[];$noKot=[];
+ /* V220 — "Kitchen print (KOT): No" wale items (raita, salad, drinks):
+    bill par hain, magar kitchen parchi / kitchen screen par nahi jate. */
+ $off=[];
+ if($kotCol){ $ids=array_values(array_unique(array_map(function($x){return (string)$x['row']['menu_item_id'];},$pending)));
+   if($ids){ $kq=$p->prepare("SELECT id FROM menu_items WHERE kot_print=0 AND id IN (".implode(',',array_fill(0,count($ids),'?')).")");
+             $kq->execute($ids); $off=array_flip($kq->fetchAll(PDO::FETCH_COLUMN)); } }
  foreach($pending as $x){
+   if(isset($off[(string)$x['row']['menu_item_id']])){$noKot[]=$x;continue;}
    $pr=self::printerForMenu($p,$x['row']['menu_item_id']);
    /* Printer bilkul hi na ho (abhi tak koi nahi banaya) to item ko
       khamoshi se chhorna sab se bura hai — cashier samajhta hai ke
@@ -357,7 +364,7 @@ final class PosService {
  } $sent=0;foreach($groups as $g){$kt=uuid();$ticket='KOT-'.strtoupper(substr(str_replace('-','',$kt),0,8));$p->prepare("INSERT INTO kitchen_tickets(id,tenant_id,site_id,order_id,ticket_no,printer_id,station_code,ticket_status,sent_at,created_by_user_id) VALUES(?,?,?,?,?,?,?,'NEW',NOW(6),?)")->execute([$kt,tenant_id(),site_id(),$order,$ticket,$g['printer']['id'],$g['printer']['station_code'],current_user()['id']??null]);$lines=[];foreach($g['items'] as $x){$p->prepare("INSERT INTO kitchen_ticket_items(id,kitchen_ticket_id,order_item_id,qty_sent,item_status,note_snapshot) VALUES(?,?,?,?, 'NEW',?)")->execute([uuid(),$kt,$x['row']['id'],$x['pending'],$x['row']['kitchen_note']]);$p->prepare("UPDATE order_items SET sent_qty=qty,updated_at=NOW(6) WHERE id=?")->execute([$x['row']['id']]);$lines[]=$x['pending'].' x '.$x['row']['item_name_snapshot'];$sent++;}$payload=$ticket."\n".implode("\n",$lines);$p->prepare("INSERT INTO printer_jobs(id,tenant_id,site_id,printer_id,job_type,reference_type,reference_id,payload_text,status) VALUES(?,?,?,?, 'KOT','KITCHEN_TICKET',?,?, 'PENDING')")->execute([uuid(),tenant_id(),site_id(),$g['printer']['id'],$kt,$payload]);} /* Jin items ka koi printer hi nahi, unhen bhi sent karo — warna wo
     hamesha "pending" pare rehte aur cashier ko lagta ke kuch gaya hi
     nahi. Sath mein saaf batao ke kaghaz nahi nikla. */
- foreach($noPrinter as $x){
+ foreach(array_merge($noPrinter,$noKot) as $x){
    $p->prepare("UPDATE order_items SET sent_qty=qty, updated_at=NOW(6) WHERE id=?")
      ->execute([$x['row']['id']]);
    $sent++;
@@ -369,6 +376,7 @@ final class PosService {
          'bill_no'=>self::billOf($p,$order),'line_ids'=>$keep,'rev'=>$rev,
          'shift_id'=>(string)(self::shiftFor($p,$d) ?? ''),
          'no_printer'=>count($noPrinter),
+         'no_kot'=>count($noKot), 'kitchen'=>$sent-count($noKot),   /* V220 */
          'message'=>$noPrinter
            ? ('Order sent, but '.count($noPrinter).' item(s) had no kitchen printer. '
               .'Add a printer under Printers / Devices so the kitchen gets a paper copy.')
@@ -1208,4 +1216,4 @@ final class PosService {
  private static function queueSync(PDO $p,string $table,string $id,string $op):void{$q=$p->prepare("SELECT id FROM sync_nodes WHERE tenant_id=? AND site_id=? AND node_type='EDGE' AND status='ACTIVE' LIMIT 1");$q->execute([tenant_id(),site_id()]);$node=$q->fetchColumn();if(!$node)return;$p->prepare("INSERT INTO sync_outbox(id,tenant_id,site_id,source_node_id,entity_table,entity_id,operation_type,payload_json,idempotency_key,status) VALUES(?,?,?,?,?,?,?,?,?,'PENDING')")->execute([uuid(),tenant_id(),site_id(),$node,$table,$id,$op,json_encode(['id'=>$id]),uuid()]);}
 }
 
-// build: V214 build 2026-11-29
+// build: V220 build 2026-12-03

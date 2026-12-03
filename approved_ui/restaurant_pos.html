@@ -2299,8 +2299,11 @@ function sendKot(autoPrint){
   cart.forEach(function(l){l.sentQty=l.qty});
   renderCart();
   var kinfo={running:wasRunning};
-  if(autoPrint){ if(!kotPrinted(r.kot_print)) printKotByDept(delta,kinfo); }
-  else { slipPreview('KOT',delta,kinfo); toast('KOT sent - only naye '+delta.length+' item(s)'); }
+  /* V220 — "Kitchen print (KOT): No" wale items (raita, salad, drinks) ki kitchen parchi nahi */
+  var kd=delta.filter(function(l){var p=BOOT.products.find(function(x){return x.id===l.id});return !p||p.kot!==false});
+  if(!kd.length||r.kitchen===0){toast('Sent — no kitchen print needed');return}
+  if(autoPrint){ if(!kotPrinted(r.kot_print)) printKotByDept(kd,kinfo); }
+  else { slipPreview('KOT',kd,kinfo); toast('KOT sent - only naye '+kd.length+' item(s)'); }
 }
 $('#kotBtn').onclick=function(){sendKot(true)};
 
@@ -4216,7 +4219,7 @@ boot();
     if(img.parentNode)img.parentNode.insertBefore(d,img.nextSibling);
   };
 </script>
-<script src="/item_dialog.js?b=v19"></script>
+<script src="/item_dialog.js?b=v220"></script>
 </body>
 </html>
-<!-- build: V219 build 2026-12-02 -->
+<!-- build: V220 build 2026-12-03 -->

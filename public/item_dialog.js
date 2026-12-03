@@ -193,6 +193,12 @@
         '<input id="idSort" type="number" step="1" min="0" value="' +
         (item && item.sort_order != null ? item.sort_order : 99) +
         '" title="Chhota number pehle aata hai. Khali = 99"></div>' +
+      /* V220 — No = item bill par aata hai, magar KOT par kitchen parchi nahi */
+      '<div><label>Kitchen print (KOT)</label><select id="idKot">' +
+        '<option value="1"' + (!item || item.kot_print !== false ? ' selected' : '') + '>Yes \u2014 print on the kitchen slip</option>' +
+        '<option value="0"' + (item && item.kot_print === false ? ' selected' : '') + '>No \u2014 do not send to kitchen</option>' +
+      '</select></div>' +
+      '<div class="full" style="font-size:12px;color:#6b7280;margin-top:-2px"><b>No</b> = the item is on the bill, but KOT makes no kitchen slip for it (raita, salad, cold drink, water).</div>' +
       '</div>' +
 
       '<div class="sec"><h4>When this item is sold, take stock off&hellip;</h4>' +
@@ -319,6 +325,7 @@
         category: ov.querySelector('#idCat').value,
         type: ov.querySelector('#idType').value,
         active: ov.querySelector('#idActive').value === '1',
+        kot_print: ov.querySelector('#idKot') ? (ov.querySelector('#idKot').value === '1' ? 1 : 0) : 1,   /* V220 */
         sort_order: num(ov.querySelector('#idSort').value, 99)
       };
       if (editing) d.id = item.id;
@@ -375,4 +382,4 @@
   window.ItemDialog = { open: open };
 })();
 
-/* build: V149 build 2026-10-12 */
+/* build: V220 build 2026-12-03 */
