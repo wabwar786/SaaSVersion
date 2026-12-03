@@ -371,6 +371,53 @@ final class MenuItemService
      * pehle aa sakti hai — aur us waqt column ko query mein daalna
      * poore menu screen ko tor deta.
      */
+    /* ============================================================
+       V221 — ITEM KI TASWEER AB LINK SE, JSON KE ANDAR NAHI.
+       Tasweer `image_url` mein base64 (1MB tak) baithti hai, aur POS ke
+       `pos-start`, QR menu aur app menu har dafa SAARI tasweerein JSON ke
+       andar bhejte the: 300KB ki aik tasweer par 4 items = 1.6MB, yani
+       100 items par har dafa POS khulne par ~40MB. Ab JSON mein sirf
+       chhota link jata hai; tasweer `menu-image` se aati hai aur browser
+       use hamesha ke liye yaad rakh leta hai (link mein version hai, is
+       liye nayi tasweer lagane par naya link).
+       ============================================================ */
+    /** SQL: tasweer ki jagah chhota nishan ('@<length>-<time>') — blob DB se nikalta hi nahi. */
+    public static function imgSql(string $a = 'mi'): string
+    {
+        return "IF($a.image_url LIKE 'data:%', CONCAT('@', LENGTH($a.image_url), '-', UNIX_TIMESTAMP($a.updated_at)), $a.image_url) image_url";
+    }
+
+    /** imgSql() ka nateeja -> browser ke liye link (http link waisa hi). */
+    public static function imgOut(string $id, ?string $v): string
+    {
+        $v = (string)$v;
+        if ($v === '' || $v[0] !== '@') return $v;
+        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+        $host = (string)($_SERVER['HTTP_HOST'] ?? '');
+        $base = $host !== '' ? ($https ? 'https' : 'http').'://'.$host : '';
+        return $base.'/api.php?action=menu-image&id='.\rawurlencode($id).'&v='.\substr(\md5($v), 0, 10);
+    }
+
+    /** Bari tasweer ko chhota karo (lambi taraf max $max px, JPEG). GD na ho to waisi hi. */
+    public static function shrinkDataUri(string $uri, int $max = 600, int $keepUnder = 150000): string
+    {
+        if (\strlen($uri) <= $keepUnder || !\function_exists('imagecreatefromstring')) return $uri;
+        if (!\preg_match('#^data:image/[a-z0-9.+-]+;base64,(.+)$#is', $uri, $m)) return $uri;
+        $bin = \base64_decode($m[1], true);
+        if ($bin === false) return $uri;
+        $im = @\imagecreatefromstring($bin);
+        if (!$im) return $uri;
+        $w = \imagesx($im); $h = \imagesy($im);
+        $k = \min(1.0, $max / \max($w, $h, 1));
+        $nw = \max(1, (int)\round($w * $k)); $nh = \max(1, (int)\round($h * $k));
+        $out = \imagecreatetruecolor($nw, $nh);
+        \imagefill($out, 0, 0, \imagecolorallocate($out, 255, 255, 255));   /* PNG ka transparent hissa safed */
+        \imagecopyresampled($out, $im, 0, 0, 0, 0, $nw, $nh, $w, $h);
+        \ob_start(); \imagejpeg($out, null, 82); $jpg = (string)\ob_get_clean();
+        \imagedestroy($im); \imagedestroy($out);
+        return ($jpg !== '' && \strlen($jpg) < \strlen($bin)) ? 'data:image/jpeg;base64,'.\base64_encode($jpg) : $uri;
+    }
+
     /**
      * V220 — `menu_items.kot_print`: 1 = KOT par kitchen parchi banti hai
      * (sab ka default), 0 = item bill par aata hai magar kitchen nahi jata
@@ -590,4 +637,4 @@ final class MenuItemService
     }
 }
 
-// build: V220 build 2026-12-03
+// build: V221 build 2026-12-03

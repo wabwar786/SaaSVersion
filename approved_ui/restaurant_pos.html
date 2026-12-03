@@ -37,6 +37,16 @@ button{cursor:pointer;border:0;background:none}
 .kb.acct.closed i{background:rgba(255,255,255,.25)}
 .kb.acct.open i{background:var(--green,#1f8a5f)}
 @media(max-width:820px){.keybar{height:32px}.kb{padding:0 9px;font-size:10.5px}}
+/* V221 — 1024x768 / 1366x768 par F10, F8, F12 bar se bahar kat jate the.
+   Ab chhoti screen par sirf yaad-dahani wale hints (Ctrl+K, +/-, Del —
+   yeh button nahi) chhupte hain, aur phir bhi jagah na ho to bar doosri
+   line mein aa jati hai — koi button kabhi screen se bahar nahi. */
+.keybar{flex-wrap:wrap;height:auto;min-height:34px;overflow:visible}
+.keybar .kb{height:34px}
+@media(max-width:1700px){.keybar .kb.tip{display:none}}
+@media(max-width:1500px){.kb{padding:0 8px}}
+@media(max-width:1300px){.kb{padding:0 6px;font-size:10.5px;gap:4px}}
+@media(max-width:1100px){.kb{padding:0 4px;font-size:10px;gap:3px}.kb i{padding:1px 4px}}
 
 /* ---------- top ---------- */
 .qtymode{display:flex;align-items:center;gap:7px;height:36px;padding:0 11px;border:1px solid var(--l);
@@ -64,6 +74,17 @@ button{cursor:pointer;border:0;background:none}
 .top::-webkit-scrollbar-thumb{background:var(--l);border-radius:3px}
 .top > *{flex-shrink:0}
 .top .search{flex-shrink:1}
+/* V221 — 1024 / 1366 par "System", "+ New Bill", "+ New Item" bar se bahar
+   chale jate the (scroll karna parta tha, touch par nazar hi nahi aate).
+   Chhoti screen par buttons thore chhote, search chhoti, aur phir bhi
+   jagah na ho to doosri line — koi button chhupa nahi rehta. */
+@media(max-width:1500px){
+  .top{flex-wrap:wrap;overflow:visible;gap:6px;padding:6px 10px;row-gap:6px}
+  .top .tb{padding:6px 9px;font-size:12px}
+  .top .search{max-width:250px;min-width:170px;overflow:hidden}
+  .top .search input{min-width:0;width:100%}
+  .top .qtymode span{font-size:12px}
+}
 .iconb{width:32px;height:32px;border-radius:9px;border:1px solid var(--l);display:grid;place-items:center;font-size:15px;flex:none}
 .iconb:hover{border-color:var(--brand);color:var(--brand)}
 .mark{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,var(--brand),var(--brand2));display:grid;place-items:center;color:#fff;font-weight:800;flex:none}
@@ -431,7 +452,7 @@ textarea.inp{min-height:62px;resize:vertical}
     <button class="mark" id="homeBtn" title="Home">U</button>
     <!-- Qty mode: tick please to item par click karte hi calculator khulta
          hai; qty daal kar Enter dabate hi item cart mein chala jata hai. -->
-    <label class="qtymode" id="qtyModeWrap" title="Item par click karte hi quantity calculator khule">
+    <label class="qtymode" id="qtyModeWrap" title="Clicking an item opens the quantity calculator">
       <input type="checkbox" id="qtyMode"><span>Qty first</span>
     </label>
     <div class="search"><span>&#128269;</span><input id="q" placeholder="Search menu, item code, barcode..."><span class="kbd">Ctrl K</span></div>
@@ -445,7 +466,7 @@ textarea.inp{min-height:62px;resize:vertical}
     <div style="flex:1"></div>
     <button class="tb" id="qrBtn">QR Orders <b id="qrCount">(0)</b></button>
     <!-- V205 — kitchen printer ki parchi na nikle to yahan laal nishan -->
-    <button class="tb hide" id="kpBadge" style="background:#a3222d;color:#fff;border-color:#a3222d" title="Kitchen print failed — dobara bhejne ke liye dabayein">Kitchen print failed <b id="kpCount">0</b></button>
+    <button class="tb hide" id="kpBadge" style="background:#a3222d;color:#fff;border-color:#a3222d" title="Kitchen print failed — press to send again">Kitchen print failed <b id="kpCount">0</b></button>
     <button class="tb" id="voidBtn">Void Logs</button>
     <button class="tb" id="tabletBtn">Connect a tablet</button>
     <!-- V77 — cashier ko logout ke liye POS chhorna na pare. -->
@@ -503,9 +524,9 @@ textarea.inp{min-height:62px;resize:vertical}
     <button class="kb" data-key="F9"><i>F9</i> Void / refund</button>
     <button class="kb" data-key="F10"><i>F10</i> New item</button>
     <button class="kb" data-key="F8"><i>F8</i> Offline version</button>
-    <span class="kb"><i>Ctrl+K</i> Search menu</span>
-    <span class="kb"><i>+ / &minus;</i> Qty of last item</span>
-    <span class="kb"><i>Del</i> Remove last item</span>
+    <span class="kb tip"><i>Ctrl+K</i> Search menu</span>
+    <span class="kb tip"><i>+ / &minus;</i> Qty of last item</span>
+    <span class="kb tip"><i>Del</i> Remove last item</span>
     <button class="kb" data-key="F12"><i>F12</i> All shortcuts</button>
   </div>
 </div>
@@ -612,7 +633,7 @@ var discPw='';
 var voidPw='', voidReason='', voidNote='';
 function askManager(title,msg,cb){
   var ov=modal('<div class="dh"><h3>'+esc(title)+'</h3><p>'+esc(msg)+'</p></div>'
-    +'<div class="db"><label class="f">Manager Password</label><input class="inp" id="amPw" type="password" placeholder="Admin / Owner / Manager ka password"></div>'
+    +'<div class="db"><label class="f">Manager Password</label><input class="inp" id="amPw" type="password" placeholder="Admin / Owner / Manager password"></div>'
     +'<div class="df"><button class="sec" data-x>Cancel</button><button class="go" id="amOk">Approve</button></div>');
   setTimeout(function(){try{ov.querySelector('#amPw').focus()}catch(e){}},80);
   ov.querySelector('#amOk').onclick=function(){
@@ -643,12 +664,12 @@ function posConflict(r){
     var id=r.order_id||curHoldId;
     /* V199 — bill ab kisi aur ka ho (handover) to khulega nahi: screen saaf. */
     if(!id || !resumeHold({id:id})){ newBill(null,true); loadHolds(); }
-    infoBox('Bill badal gaya hai', r.message||'');
+    infoBox('The bill has changed', r.message||'');
     return true;
   }
   if(r.code==='CLOSED'){
     newBill(null,true); loadHolds();
-    infoBox('Bill pehle hi band hai', r.message||'');
+    infoBox('This bill is already closed', r.message||'');
     return true;
   }
   /* ============================================================
@@ -666,18 +687,18 @@ function posConflict(r){
       });
       renderCart();
     }
-    infoBox('Table par pehle se bill', r.message||'');
+    infoBox('This table already has a bill', r.message||'');
     return true;
   }
-  if(r.code==='OTHER_SIDE'){ newBill(null,true); loadHolds(); infoBox('Doosri jagah ka bill', r.message||''); return true; }   /* V207 */
+  if(r.code==='OTHER_SIDE'){ newBill(null,true); loadHolds(); infoBox('Bill from another counter', r.message||''); return true; }   /* V207 */
   if(r.code==='SHIFT_CLOSED'){ infoBox('Account band', r.message||''); try{ shift=null; openGate(); }catch(e){} return true; }   /* V205 */
   if(r.code==='VOID_APPROVAL'){ infoBox('Manager approval', r.message||''); return true; }   /* V204 */
   if(r.code==='DISC_LIMIT'){
-    askManager('Discount ki had', r.message||'', function(pw){ discPw=pw; toast('Discount approved — ab dobara dabayein'); });
+    askManager('Discount limit', r.message||'', function(pw){ discPw=pw; toast('Discount approved — press again'); });
     return true;
   }
   if(r.code==='TABLE_BUSY_MOVE'){
-    infoBox('Table khali nahi', r.message||'');
+    infoBox('Table is not free', r.message||'');
     return true;
   }
   return false;
@@ -698,11 +719,11 @@ function offerDraft(){
   window.__draftDone=1;
   var d=null; try{ d=JSON.parse(localStorage.getItem(draftKey())||'null'); }catch(e){}
   if(!d||!d.cart||!d.cart.length||cart.length) return;
-  var ov=modal('<div class="dh"><h3>Pichla bill wapas laayein?</h3><p>Page band ya reload hone se pehle yeh bill save nahi hua tha.</p></div>'
+  var ov=modal('<div class="dh"><h3>Bring back the last bill?</h3><p>This bill was not saved before the page was closed or reloaded.</p></div>'
     +'<div class="db"><div class="kv"><span>Bill</span><b>#'+esc(billShow(d.billNo))+' &middot; '+esc(d.mode||'')+(d.curTable?(' &middot; '+esc(d.curTable)):'')+'</b></div>'
     +'<div class="kv"><span>Items</span><b>'+d.cart.length+'</b></div>'
     +'<div class="kv"><span>Waqt</span><b>'+esc(new Date(d.at||Date.now()).toLocaleTimeString())+'</b></div></div>'
-    +'<div class="df"><button class="sec" id="drNo">Nahi, mita dein</button><button class="go" id="drYes">Haan, wapas laayein</button></div>',false,true);
+    +'<div class="df"><button class="sec" id="drNo">No, discard it</button><button class="go" id="drYes">Yes, bring it back</button></div>',false,true);
   ov.querySelector('#drNo').onclick=function(){ ov.remove(); try{localStorage.removeItem(draftKey())}catch(e){} };
   ov.querySelector('#drYes').onclick=function(){
     ov.remove();
@@ -712,7 +733,7 @@ function offerDraft(){
     if(d.orderTax!=null) orderTax=d.orderTax; if(d.payMethod) payMethod=d.payMethod;
     curHoldId=d.curHoldId||''; curBillUid=d.curBillUid||uuid4(); curRev=d.curRev||''; baseLids=d.baseLids||[];
     billStarted=true; renderCtx(); renderCart();
-    toast('Bill #'+billShow(billNo)+' wapas aa gaya');
+    toast('Bill #'+billShow(billNo)+' is back');
   };
 }
 var CAN={manage:false};
@@ -814,14 +835,14 @@ function fixHint(f){
   if(st.indexOf('configuration')>=0)  return 'Sync is disabled in the configuration. Download the package again from the portal.';
   if(st.indexOf('cloud url')>=0||st.indexOf('token')>=0&&d.indexOf('missing')>=0)
     return 'This installation has no cloud settings. Get a new package from Portal > POS > System > Download Offline Version and install again.';
-  if(st.indexOf('ssl')>=0)            return 'HTTPS certificates nahi mile. Package again download please (naye package mein certificates shamil hain), ya INSTALL_OFFLINE.bat again please run.';
-  if(st.indexOf('dns')>=0)            return 'Internet chal raha hai magar server ka naam resolve nahi ho raha. WiFi/DNS check please; mobile hotspot se try plea.';
+  if(st.indexOf('ssl')>=0)            return 'HTTPS certificates were not found. Download the package again (the new package includes them), or run INSTALL_OFFLINE.bat again.';
+  if(st.indexOf('dns')>=0)            return 'The internet works, but the server name cannot be resolved. Check WiFi / DNS, or try a mobile hotspot.';
   if(st.indexOf('connection')>=0)     return 'Cannot connect to the server. Windows Firewall or antivirus often blocks PHP — allow php.exe there. An office proxy can block it too.';
-  if(st.indexOf('curl')>=0)           return 'PHP ka curl extension not found. runtime\\php folder delete kar ke INSTALL_OFFLINE.bat again please run.';
+  if(st.indexOf('curl')>=0)           return 'The PHP curl extension was not found. Delete the runtime\\php folder and run INSTALL_OFFLINE.bat again.';
   if(st.indexOf('cloud response')>=0){
     if(d.indexOf('certificate')>=0||d.indexOf('ssl')>=0||d.indexOf('60')>=0)
       return 'The SSL certificate could not be verified. Download a new package — it includes the certificates.';
-    if(d.indexOf('403')>=0||d.indexOf('401')>=0) return 'Cloud ne request reject kar di. Business suspend to nahi? Portal par status check plea.';
+    if(d.indexOf('403')>=0||d.indexOf('401')>=0) return 'The cloud refused the request. Check on the portal that the business is not suspended.';
     return 'The cloud server replied, but with an error. Try again shortly; if it persists, send this report to support.';
   }
   if(st.indexOf('token accepted')>=0) return 'The cloud did not accept the token of this package. Download the package again from the portal (a new token is issued).';
@@ -836,7 +857,7 @@ function refreshSync(cb){
 }
 function syncNow(manual){
   var s=SYNC.state;
-  if(s&&s.role==='cloud'){if(manual)toast('Yeh cloud server hai - sync offline node se chalti hai');return}
+  if(s&&s.role==='cloud'){if(manual)toast('This is the cloud server — sync runs from the shop PC');return}
   if(s&&!s.enabled){if(manual)toast(s.reason||'Sync is off');return}
   if(SYNC.busy)return;
   SYNC.busy=true;paintSync();
@@ -1478,7 +1499,7 @@ function calculator(title,cur,cb){
   ov.querySelector('[data-clear]').onclick=function(){val='';fresh=false;show()};
   function apply(){
     var n=Number(val||0);
-    if(!(n>0)){toast('Valid quantity enter please');return}
+    if(!(n>0)){toast('Enter a valid quantity');return}
     ov.remove();document.removeEventListener('keydown',key);cb(n);
   }
   ov.querySelector('#applyCalc').onclick=apply;
@@ -1526,7 +1547,7 @@ function qtyFirst(){ var el=document.getElementById('qtyMode'); return !!(el&&el
   el.onchange=function(){
     try{ localStorage.setItem('pos_qty_first', el.checked?'1':'0'); }catch(e){}
     paint();
-    toast(el.checked ? 'Qty first: item par click karte hi calculator khulega'
+    toast(el.checked ? 'Qty first: clicking an item opens the calculator'
                      : 'Qty first off — items are added directly');
   };
 })();
@@ -1567,14 +1588,14 @@ function changeTable(){
     return '<button class="tcard'+(busy&&!cur?' busy':'')+(cur?' cur':'')+'" data-t="'+n+'"><b>'+n+'</b><small>'
       +(cur?'Current':(busy?'Occupied':'Available'))+(t.seats?(' &middot; '+t.seats+' seats'):'')+'</small></button>';
   }).join('')+'</div>':'<div class="cempty">No tables</div>';
-  var ov=modal('<div class="dh"><h3>Shift / Change Table</h3><p>Mojooda bill'+(curTable?(' ('+esc(curTable)+')'):'')+' doosre table par shift please</p></div>'
+  var ov=modal('<div class="dh"><h3>Shift / Change Table</h3><p>Move the current bill'+(curTable?(' ('+esc(curTable)+')'):'')+' to another table</p></div>'
     +'<div class="db">'+body+'<div style="margin-top:10px"><button class="tb" id="ctNew">+ New Table</button></div></div>'
     +'<div class="df"><button class="sec" data-x>Cancel (Esc)</button></div>',true);
   function bind(){
     Array.prototype.forEach.call(ov.querySelectorAll('[data-t]'),function(b){b.onclick=function(){
       var old=curTable; curTable=b.dataset.t;
       ov.remove();renderCtx();renderCart();
-      toast(old?('Bill '+old+' se '+curTable+' par shift done'):('Table '+curTable+' select'));
+      toast(old?('Bill moved from '+old+' to '+curTable):('Table '+curTable+' selected'));
     }});
   }
   bind();
@@ -1593,7 +1614,7 @@ function imageModal(id){
   var p=BOOT.products.filter(function(x){return x.id===id})[0];
   if(!p)return;
   var url=p.img||'', picked=false;
-  var ov=modal('<div class="dh"><h3>Item Picture &mdash; '+esc(p.name)+'</h3><p>Suggested photo select please ya apni image upload please</p></div>'
+  var ov=modal('<div class="dh"><h3>Item Picture &mdash; '+esc(p.name)+'</h3><p>Pick a suggested photo or upload your own picture</p></div>'
     +'<div class="tabs"><button class="tab on" data-it="find">&#128269; Find Photo</button><button class="tab" data-it="up">&#11014; Upload Image</button></div>'
     +'<div class="db">'
     +'<div class="imgprev"><img id="ipImg" src="'+esc(url)+'" alt="" onerror="this.style.visibility=\'hidden\'"></div>'
@@ -1603,9 +1624,9 @@ function imageModal(id){
       +'<button class="tb" id="ipShuffle" style="flex:none">More</button></div>'
       +'<div id="ipRes" style="margin-top:9px"></div></div>'
     +'<div data-ip="up" class="hide" style="margin-top:11px">'
-      +'<label class="f">Apni picture upload please (max ~1MB)</label>'
+      +'<label class="f">Upload your own picture</label>'
       +'<input class="inp" id="ipFile" type="file" accept="image/*">'
-      +'<div class="box" style="font-size:11px;color:var(--ink2)">JPG/PNG chalega. Image apne aap crop ho kar card par fit ho jayegi.</div></div>'
+      +'<div class="box" style="font-size:11px;color:var(--ink2)">JPG, PNG, WEBP or GIF. The picture is made smaller and fitted to the card automatically.</div></div>'
     +'</div>'
     +'<div class="df"><button class="sec" data-x>Cancel (Esc)</button><button class="sec" id="ipClear">Remove</button><button class="go" id="ipSave">Save Picture</button></div>',true);
 
@@ -1621,7 +1642,7 @@ function imageModal(id){
     var box=ov.querySelector('#ipRes');
     box.innerHTML='<div class="cempty">Searching...</div>';
     var r=api('menu-image-search&q='+encodeURIComponent(q)+(more?('&page='+(1+Math.floor(Math.random()*4))):''));
-    if(!r.ok||!r.images||!r.images.length){box.innerHTML='<div class="cempty">Koi photo not found &mdash; Upload Image tab use please</div>';return}
+    if(!r.ok||!r.images||!r.images.length){box.innerHTML='<div class="cempty">No photo found &mdash; use the Upload Image tab</div>';return}
     window.__ipRes=r.images;
     box.innerHTML='<div class="imgres">'+r.images.map(function(im,i){
       return '<button class="imgcell" data-pick="'+i+'" title="'+esc(im.title||'')+'"><img src="'+esc(im.thumb)+'" loading="lazy" onerror="this.parentNode.style.display=\'none\'"></button>';
@@ -1639,18 +1660,31 @@ function imageModal(id){
 
   ov.querySelector('#ipFile').onchange=function(){
     var f=this.files&&this.files[0]; if(!f)return;
-    if(f.size>1024*1024){toast('File bari hai (max 1MB)');return}
+    /* V221 — phone ki tasweer (3-5MB) bhi chalegi: yahin 600px JPEG ban kar
+       (~40-80KB) jati hai, taake POS, tablet aur QR menu halke rahen. */
+    if(!/^image\/(jpeg|jpg|png|webp|gif)$/i.test(f.type||'')){toast('Please choose a JPG, PNG, WEBP or GIF picture');return}
+    if(f.size>15*1024*1024){toast('The picture is too large (max 15 MB)');return}
     var rd=new FileReader();
-    rd.onload=function(){setUrl(String(rd.result));toast('Image load done - Save Picture dabayein')};
+    rd.onload=function(){
+      var img=new Image();
+      img.onload=function(){
+        var k=Math.min(1,600/Math.max(img.width,img.height,1)), c=document.createElement('canvas');
+        c.width=Math.max(1,Math.round(img.width*k)); c.height=Math.max(1,Math.round(img.height*k));
+        var g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
+        setUrl(c.toDataURL('image/jpeg',0.82)); toast('Picture ready - press Save Picture');
+      };
+      img.onerror=function(){toast('This picture could not be read')};
+      img.src=String(rd.result);
+    };
     rd.readAsDataURL(f);
   };
   ov.querySelector('#ipClear').onclick=function(){
     var r=api('menu-item-image',{menu_item_id:id,image_url:''});
     if(!r.ok){toast(r.message||'Failed');return}
-    p.img='';ov.remove();renderGrid();toast('Picture hata di gayi');
+    p.img='';ov.remove();renderGrid();toast('Picture removed');
   };
   ov.querySelector('#ipSave').onclick=function(){
-    if(!url||!picked){toast('Pehle photo select ya upload please');return}
+    if(!url||!picked){toast('Pick or upload a photo first');return}
     this.disabled=true;this.textContent='Saving...';
     var r=api('menu-item-image',{menu_item_id:id,image_url:url});
     if(!r.ok){this.disabled=false;this.textContent='Save Picture';toast(r.message||'Failed');return}
@@ -1664,7 +1698,7 @@ function newBillFlow(isEdit){
   var ov=modal('<div class="dh"><h3>'+(isEdit?'Change Bill Context':'New Bill #'+billShow(billNo))+'</h3><p>Choose the bill type</p></div>'
     +'<div class="db"><div id="nbStep1">'
       +'<div class="nbmodes">'
-      +'<button class="nbm" data-m="Dine In"><b>&#127869; Dine In</b><small>Table par serve</small></button>'
+      +'<button class="nbm" data-m="Dine In"><b>&#127869; Dine In</b><small>Served at a table</small></button>'
       +'<button class="nbm" data-m="Takeaway"><b>&#128230; Takeaway</b><small>Counter pickup</small></button>'
       +'<button class="nbm" data-m="Home Delivery"><b>&#128663; Delivery</b><small>Customer address</small></button>'
       +'</div></div>'
@@ -1715,7 +1749,7 @@ function newBillFlow(isEdit){
      is bill par koi discount laga rakha hai to wo barqarar rehta hai. */
   function applyCustomerDiscount(c){
     var p=Number(c&&c.discount)||0;
-    if(p>0){ disc={type:'percent',value:p}; toast((c.name||'Customer')+' ka '+p+'% discount laga diya'); }
+    if(p>0){ disc={type:'percent',value:p}; toast(p+'% discount for '+(c.name||'customer')+' applied'); }
   }
   function openOrFresh(key, byCustomer, setFresh){
     /* ============================================================
@@ -1777,7 +1811,7 @@ function newBillFlow(isEdit){
           if(resumeHold({id:tb.bill.id})){ loadHolds(); ov.remove(); return; }
           return;
         }
-        toast('Table '+key+' ka bill #'+billShow(tb.bill.bill_no)+' '+(tb.bill.by||'doosre cashier')+' ke paas khula hai — wohi ya manager khol sakta hai',true);
+        toast('Bill #'+billShow(tb.bill.bill_no)+' on table '+key+' is open with '+(tb.bill.by||'another cashier')+' — only they or a manager can open it',true);
         return;
       }
     }
@@ -1948,7 +1982,7 @@ function totals(){
 function isDelivery(){var m=String(mode||'');return m==='Home Delivery'||m==='Delivery'}
 function renderCart(){
   var c=$('#cart');
-  if(!cart.length)c.innerHTML='<div class="cempty">Your cart is empty<br>item par click karke add please</div>';
+  if(!cart.length)c.innerHTML='<div class="cempty">Your cart is empty<br>click an item to add it</div>';
   else c.innerHTML=cart.map(function(l,i){
     return '<div class="ci" data-i="'+i+'" title="Click = quantity calculator">'
       +'<div class="cid"><b><span class="sn">'+(Number(i)+1)+'</span>'+esc(l.name)+'</b>'
@@ -1968,7 +2002,7 @@ function renderCart(){
       var l=cart[i];
       if(l && l.sentQty>0 && v<l.sentQty){
         var part={name:l.name,sentQty:l.sentQty-v};
-        voidApproval(part,function(){ var cut=l.sentQty-v; l.qty=v; l.sentQty=v; renderCart(); toast(qfmt(cut)+' x '+l.name+' cancel — kitchen ko parchi jayegi'); });
+        voidApproval(part,function(){ var cut=l.sentQty-v; l.qty=v; l.sentQty=v; renderCart(); toast(qfmt(cut)+' x '+l.name+' cancelled — a slip goes to the kitchen'); });
         return;
       }
       l.qty=v;renderCart();
@@ -2006,7 +2040,7 @@ function voidApproval(line,ok){
     +'<div class="box"><label class="f">Reason</label>'
     +'<select class="inp" id="vReason"><option>Customer cancelled</option><option>Wrong entry</option><option>Item unavailable</option><option>Quality issue</option><option>Other</option></select>'
     +'<label class="f" style="margin-top:9px">Note</label><input class="inp" id="vNote" placeholder="Optional">'
-    +'<label class="f" style="margin-top:9px">Manager Password</label><input class="inp" id="vPass" type="password" placeholder="Admin / Owner / Manager ka password">'+'<div style="font-size:10.5px;color:var(--ink2);margin-top:6px">Manager password = Users &amp; Access mein banaye gaye kisi bhi Admin / Owner / Manager user ka apna login password.</div></div></div>'
+    +'<label class="f" style="margin-top:9px">Manager Password</label><input class="inp" id="vPass" type="password" placeholder="Admin / Owner / Manager password">'+'<div style="font-size:10.5px;color:var(--ink2);margin-top:6px">Manager password = the login password of any Admin / Owner / Manager user made in Users &amp; Access.</div></div></div>'
     +'<div class="df"><button class="sec" data-x>Cancel</button><button class="go" id="vOk">Approve Void</button></div>');
   ov.querySelector('#vOk').onclick=function(){
     var pw=ov.querySelector('#vPass').value;
@@ -2100,7 +2134,7 @@ function syncPrices(r){
     var ok=[Number(p.price)].concat((p.variants||[]).map(function(x){return Number(x.price)}));
     if(ok.indexOf(Number(l.price))<0) l.price=v?Number(v.price):Number(p.price);
   });
-  renderCart(); toast('Menu ki price update hui — bill nayi price par bana');
+  renderCart(); toast('Menu price updated — the bill uses the new price');
 }
 
 /* ============================================================
@@ -2144,7 +2178,7 @@ function saveNow(){
   if(!cart.length) return true;
   var r=api('pos-hold',payload());
   if(posConflict(r)) return false;   /* V197 */
-  if(!r||!r.ok){ toast((r&&r.message)||'Bill mehfooz nahi hua — dobara koshish karein'); return false; }
+  if(!r||!r.ok){ toast((r&&r.message)||'The bill was not saved — please try again'); return false; }
   syncBill(r); syncShift(r);
   if(r.order_id) curHoldId=r.order_id;
   setBase(r); setRev(r);
@@ -2163,12 +2197,12 @@ function syncShift(r){
     if(nb && nb.shift){
       shift = nb.shift;
       var el=document.querySelector('[data-shiftno]'); if(el)el.textContent=shift.shift_seq||shift.shift_no;
-      toast('Account badal gaya tha (pehle '+(old||'-')+', ab '+(shift.shift_seq||shift.shift_no)+') — naya bill isi par ja raha hai');
+      toast('The account changed (was '+(old||'-')+', now '+(shift.shift_seq||shift.shift_no)+') — new bills go to the new account');
       loadHolds();
       return;
     }
   }catch(e){}
-  toast('Account badal gaya hai — safha dobara load karein');
+  toast('The account has changed — please reload the page');
 }
 
 /* ============================================================
@@ -2633,7 +2667,7 @@ function slipNode(kind,lines,info){
 }
 function slipPreview(kind,lines,info){
   if(!lines||!lines.length){toast('Nothing to print');return}
-  var ov=modal('<div class="dh"><h3>'+(kind==='KOT'?'Kitchen Ticket':'Bill')+' Preview</h3><p>Print ya WhatsApp par send.</p></div>'
+  var ov=modal('<div class="dh"><h3>'+(kind==='KOT'?'Kitchen Ticket':'Bill')+' Preview</h3><p>Print or send on WhatsApp.</p></div>'
     +'<div class="db" id="slipBody">'+slipHtml(kind,lines,info)+'</div>'
     +'<div class="df"><button class="sec" data-x>Close</button><button class="sec" id="slipWa">WhatsApp</button><button class="go" id="slipPrint">Print</button></div>');
   ov.querySelector('#slipPrint').onclick=function(){ if(info&&info.onPrint)info.onPrint(); printNode(ov.querySelector('#slipBody'))};
@@ -2668,6 +2702,22 @@ function printNode(node,wide){
   var d=f.contentDocument||f.contentWindow.document;
   var w=f.contentWindow;
   d.open(); d.write('<!doctype html><html><head><title>Print</title></head><body></body></html>'); d.close();
+  /* ============================================================
+     V221 — PRINT KE BAAD KEYBOARD WAPAS POS KO.
+     w.print() se pehle w.focus() lazmi hai (warna kuch browsers poora
+     safha chhap dete hain). Magar focus phir isi chhupe frame mein reh
+     jata tha — 60 second tak F1..F12 aur Esc POS tak pohanchte hi nahi
+     the (test: KOT ke foran baad F3 / F4 kuch nahi kholte the). Ab
+     print ke baad focus wapas, aur agar phir bhi koi key frame mein
+     aaye to wo POS ko de di jati hai.
+     ============================================================ */
+  function backFocus(){ try{ if(document.activeElement===f) f.blur(); window.focus(); if(document.activeElement===f||!document.activeElement) document.body.focus(); }catch(e){} }
+  try{ d.addEventListener('keydown',function(e){
+    var k=e.key||'';
+    if(!/^(F\d{1,2}|Escape|Enter|Delete|\+|-)$/.test(k)&&!(e.ctrlKey||e.metaKey))return;
+    e.preventDefault(); backFocus();
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:k,code:e.code,ctrlKey:e.ctrlKey,shiftKey:e.shiftKey,altKey:e.altKey,metaKey:e.metaKey,bubbles:true,cancelable:true}));
+  }); }catch(e){}
   var mm=(PRINT.size||80)+'mm';
   var st=d.createElement('style');
   /* ---- FONT SIZES ----
@@ -2731,6 +2781,7 @@ function printNode(node,wide){
   function go(){
     if(done)return; done=true;
     try{ w.focus(); w.print(); }catch(e){ toast('Printing failed'); }
+    backFocus(); setTimeout(backFocus,0); setTimeout(backFocus,300);   /* V221 */
     /* iframe ko turant na hataayein — kuch browsers print dialog band
        hone tak document zinda maangte hain. */
     setTimeout(function(){ var fr=document.getElementById('__printFrame'); if(fr)fr.remove(); },60000);
@@ -2747,7 +2798,7 @@ function printNode(node,wide){
 function waSend(kind,lines,info){
   var cust={phone:curCustPhone};
   var billForPdf=(info&&info.billNo)||billNo;
-  var ov=modal('<div class="dh"><h3>Send on WhatsApp</h3><p>Bill summary customer ko send.</p></div>'
+  var ov=modal('<div class="dh"><h3>Send on WhatsApp</h3><p>Send the bill summary to the customer.</p></div>'
     +'<div class="db"><label class="f">Phone (with country code)</label>'
     +'<input class="inp" id="waNo" value="'+esc((cust.phone||'').replace(/[^0-9]/g,'')||'92')+'">'
     +'<div class="box"><b style="font-size:11.5px">Bill PDF</b>'
@@ -2805,7 +2856,7 @@ function newBill(next,skipFlow){
 function onNewBill(){
   if(!shift){openGate();return}
   if(cart.length){
-    if(holdCurrent(true))toast('Purana bill hold done');
+    if(holdCurrent(true))toast('Previous bill put on hold');
     else return;
   }else newBill();
 }
@@ -3004,7 +3055,7 @@ $('#holdsBtn').onclick=function(){
           ?('<span style="background:var(--okbg);color:var(--ok);border-radius:5px;padding:1px 6px;'
              +'font-size:10.5px;font-weight:800;margin-left:5px">'+esc(hTbl)+'</span>')
           :('<span style="background:var(--warnbg);color:var(--warn);border-radius:5px;padding:1px 6px;'
-             +'font-size:10.5px;font-weight:800;margin-left:5px">table nahi chuna</span>')):'')
+             +'font-size:10.5px;font-weight:800;margin-left:5px">no table chosen</span>')):'')
       +(h.sent?' <span style="color:var(--ok);font-size:10px;font-weight:800">KITCHEN</span>':'')
       +(h.prev?' <span style="background:var(--warnbg);color:var(--warn);border-radius:5px;padding:1px 6px;font-size:10px;font-weight:800">PICHLA ACCOUNT</span>':'')   /* V200 */
       +'<small>'+(h.lines||0)+' items &middot; '+money(h.total||0)
@@ -3015,7 +3066,7 @@ $('#holdsBtn').onclick=function(){
         +'style="background:#fdecec;border-color:#f5c2c2;color:#8c1d24">Cancel</button>'
       +'</div></div>';
   }).join(''):'<div class="cempty">No open bills</div>';
-  var ov=modal('<div class="dh"><h3>Held Bills</h3><p>Rukay hue orders resume please</p></div><div class="db">'+body+'</div>'
+  var ov=modal('<div class="dh"><h3>Held Bills</h3><p>Resume orders that are on hold</p></div><div class="db">'+body+'</div>'
     +'<div class="df"><button class="sec" data-x>Close</button>'+(cart.length?'<button class="go" id="hNow">Hold Current Bill</button>':'')+'</div>',true);
   var hb=ov.querySelector('#hNow'); if(hb)hb.onclick=function(){if(holdCurrent())ov.remove()};
   /* Held bill ko KHATAM karna.
@@ -3072,7 +3123,7 @@ $('#dupBtn').onclick=function(){
      shift mein shuru ke bill ghayab the. */
   var fr=api('pos-shift-bills');
   if(fr&&fr.ok&&fr.bills) BOOT.shiftBills=fr.bills;
-  else toast((fr&&fr.message)||'Taaza fehrist nahi mili — purani dikha rahe hain');
+  else toast((fr&&fr.message)||'Could not refresh the list — showing the last one');
   var bills=(BOOT.shiftBills||[]);
   var body=bills.length?dupListHtml(bills.map(function(b,i){return {b:b,i:i}}))
                        :'<div class="cempty">No closed bills today</div>';
@@ -3146,7 +3197,7 @@ $('#dupBtn').onclick=function(){
     if(d===iso(today)){ bills=(BOOT.shiftBills||[]); paint(); return; }
     var r=api('pos-bills-on&date='+encodeURIComponent(d));
     bills=(r&&r.ok&&r.bills)?r.bills:[];
-    if(!r||!r.ok) toast((r&&r.message)||'Bills nahi mil sake');
+    if(!r||!r.ok) toast((r&&r.message)||'Bills could not be loaded');
     paint();
   };
   function paint(){
@@ -3185,7 +3236,7 @@ $('#edDisc').onclick=function(){
     var lim=Number(SET.max_discount!=null?SET.max_discount:10);
     if(!CAN.manage && p>lim+0.01){
       ov.remove();
-      askManager('Discount ki had','Cashier '+lim+'% tak discount de sakta hai — '+(Math.round(p*10)/10)+'% ke liye manager password chahiye.',
+      askManager('Discount limit','A cashier can give up to '+lim+'% discount — '+(Math.round(p*10)/10)+'% needs the manager password.',
         function(pw){ discPw=pw; disc=nd; renderCart(); });
       return;
     }
@@ -3199,7 +3250,7 @@ function pct(title,cur,cb){
   ov.querySelector('#ok').onclick=function(){cb(Number(ov.querySelector('#pv').value||0));ov.remove();renderCart()};
 }
 $('#edSvc').onclick=function(){
-  var ov=modal('<div class="dh"><h3>Service Charge</h3><p>Percent ya flat amount</p></div><div class="db"><div class="fg">'
+  var ov=modal('<div class="dh"><h3>Service Charge</h3><p>Percent or flat amount</p></div><div class="db"><div class="fg">'
     +'<div><label class="f">Type</label><select class="inp" id="st"><option value="percent">Percent (%)</option><option value="flat">Flat (PKR)</option></select></div>'
     +'<div><label class="f">Value</label><input class="inp" id="sv" type="number" value="'+svc.value+'"></div></div>'
     +'<label class="f" style="margin-top:11px">Quick percent</label><div class="qv" style="grid-template-columns:repeat(4,1fr)">'
@@ -3227,14 +3278,14 @@ $('#edSvc').onclick=function(){
    Sifar bhi chalta hai: kuch bill par kiraya maaf kar diya jata hai.
    ============================================================ */
 $('#edDlv').onclick=function(){
-  if(!isDelivery()){toast('Delivery charge sirf Home Delivery bill par lagta hai');return}
+  if(!isDelivery()){toast('Delivery charge applies only to Home Delivery bills');return}
   var def=Math.max(0,Number(SET.delivery_charge)||0);
-  var ov=modal('<div class="dh"><h3>Delivery Charge</h3><p>Bill #'+esc(billShow(billNo))+' &middot; sirf is bill ke liye</p></div>'
+  var ov=modal('<div class="dh"><h3>Delivery Charge</h3><p>Bill #'+esc(billShow(billNo))+' &middot; for this bill only</p></div>'
     +'<div class="db"><label class="f">Amount (PKR)</label>'
     +'<input class="inp" id="dv" type="number" min="0" step="1" inputmode="decimal" value="'+Math.max(0,Number(dlv)||0)+'" style="font-size:16px;font-weight:800">'
     +'<label class="f" style="margin-top:11px">Quick amount</label><div class="qv" style="grid-template-columns:repeat(5,1fr)">'
     +[0,50,100,150,200].map(function(v){return '<button data-df="'+v+'">'+(v===0?'Free':v)+'</button>'}).join('')+'</div>'
-    +(def>0?('<div style="font-size:11px;color:var(--ink2);margin-top:9px">Settings ka default: '+money(def)+'</div>'):'')
+    +(def>0?('<div style="font-size:11px;color:var(--ink2);margin-top:9px">Default from Settings: '+money(def)+'</div>'):'')
     +'</div>'
     +'<div class="df"><button class="sec" data-x>Cancel (Esc)</button><button class="go" id="ok">Apply</button></div>');
   Array.prototype.forEach.call(ov.querySelectorAll('[data-df]'),function(b){b.onclick=function(){
@@ -3251,7 +3302,7 @@ $('#edTax').onclick=function(){
     +'<div class="db"><label class="f">Payment Method</label><div class="pmg" id="txPm">'
     +['Cash','Card','Raast','Easypaisa','JazzCash','Bank'].map(function(m){
       return '<button class="'+(m===payMethod?'on':'')+'" data-tp="'+m+'">'+m+'<br><small>'+(/^(cash)$/i.test(m)?SET.tax_cash:SET.tax_card)+'%</small></button>'}).join('')
-    +'</div><div class="box" style="font-size:11.5px;color:var(--ink2)">Cash par <b>'+SET.tax_cash+'%</b>, Card/Online par <b>'+SET.tax_card+'%</b>. '
+    +'</div><div class="box" style="font-size:11.5px;color:var(--ink2)">Cash: <b>'+SET.tax_cash+'%</b>, Card / Online: <b>'+SET.tax_card+'%</b>. '
     +'These rates are changed in System &amp; Settings. Changing the method on the Charge screen updates the tax automatically.</div></div>'
     +'<div class="df"><button class="sec" data-x>Close (Esc)</button></div>');
   Array.prototype.forEach.call(ov.querySelectorAll('[data-tp]'),function(b){b.onclick=function(){
@@ -3296,7 +3347,7 @@ function openItemModal(startTab){
   var tab=startTab||'item', inv=[];
   var sr=api('store-state'); if(sr.ok&&sr.state)inv=sr.state.inventoryItems||[];
   var cats=(BOOT.categories||[]).map(function(c){return c.name});
-  var ov=modal('<div class="dh"><h3>Item Management</h3><p>Item create, category add please, ya rate change please</p></div>'
+  var ov=modal('<div class="dh"><h3>Item Management</h3><p>Create an item, add a category or change a rate</p></div>'
     +'<div class="tabs"><button class="tab" data-t="item">Create Item</button><button class="tab" data-t="category">Create Category</button><button class="tab" data-t="rate">Change Rate</button></div>'
     +'<div class="db">'
     +'<div data-p="item"><div class="fg">'
@@ -3336,7 +3387,7 @@ function openItemModal(startTab){
         +'</div></div>'
       +'</div></div>'
     +'<div data-p="rate" class="hide"><div class="fg">'
-      +'<div class="full"><label class="f">Item</label><select class="inp" id="rSel">'+(BOOT.products.length?BOOT.products.map(function(p){return '<option value="'+esc(p.id)+'" data-pr="'+p.price+'">'+esc(p.name)+' - '+money(p.price)+'</option>'}).join(''):'<option value="">(no item nahi)</option>')+'</select></div>'
+      +'<div class="full"><label class="f">Item</label><select class="inp" id="rSel">'+(BOOT.products.length?BOOT.products.map(function(p){return '<option value="'+esc(p.id)+'" data-pr="'+p.price+'">'+esc(p.name)+' - '+money(p.price)+'</option>'}).join(''):'<option value="">(no items)</option>')+'</select></div>'
       +'<div><label class="f">Current Rate</label><input class="inp" id="rCur" disabled></div>'
       +'<div><label class="f">New Rate *</label><input class="inp" id="rNew" type="number"></div></div></div>'
     +'</div><div class="df"><button class="sec" data-x>Cancel</button><button class="go" id="saveIt">Save</button></div>',true);
@@ -3495,8 +3546,8 @@ $('#qrBtn').onclick=function(){
     if(!r||!r.ok){ b.disabled=false; toast((r&&r.message)||'Could not accept'); return; }
     ov.remove(); loadQr(); loadHolds();
     if(curHoldId && r.order_id===curHoldId) resumeHold({id:curHoldId});
-    toast('Order accepted — bill #'+billShow(r.bill_no)+(r.table?(' ('+r.table+')'):'')+' mein add ho gaya. Hold Bills / table se kholein.'
-          +(r.skipped&&r.skipped.length?(' Menu par nahi: '+r.skipped.join(', ')):''));
+    toast('Order accepted — bill #'+billShow(r.bill_no)+(r.table?(' ('+r.table+')'):'')+'. Open it from Hold Bills or the table.'
+          +(r.skipped&&r.skipped.length?(' Not on the menu: '+r.skipped.join(', ')):''));
   }});
   Array.prototype.forEach.call(ov.querySelectorAll('[data-rej]'),function(b){b.onclick=function(){
     api('qr-handle',{id:qrPending[b.dataset.rej].id,action:'REJECTED'});
@@ -3505,7 +3556,7 @@ $('#qrBtn').onclick=function(){
 };
 
 /* ================= VOID LOGS / SYSTEM / DIAGNOSTICS ================= */
-$('#kpBadge').onclick=function(){ var r=api('kitchen-retry',{}); toast(r&&r.ok?('Kitchen parchiyan dobara bheji: '+(r.retry||0)):'Retry failed'); kitchenPoll(); };   /* V205 */
+$('#kpBadge').onclick=function(){ var r=api('kitchen-retry',{}); toast(r&&r.ok?('Kitchen slips sent again: '+(r.retry||0)):'Retry failed'); kitchenPoll(); };   /* V205 */
 $('#voidBtn').onclick=function(){
   var r=api('records-list&module=void_logs');
   var rows=(r.ok&&r.rows)?r.rows:[];
@@ -3513,7 +3564,7 @@ $('#voidBtn').onclick=function(){
     return '<div class="lrow"><div><b>'+esc(v.item)+' &middot; Bill #'+esc(v.bill)+'</b>'
       +'<small>Qty '+esc(v.qty)+' &middot; '+esc(v.reason)+(v.note?' &middot; '+esc(v.note):'')+(v.approvedBy?' &middot; by '+esc(v.approvedBy):'')+' &middot; '+esc(v.at)+'</small></div></div>';
   }).join(''):'<div class="cempty">No void records</div>';
-  modal('<div class="dh"><h3>Void Logs</h3><p>Kitchen-sent items jo void hue</p></div><div class="db">'+body+'</div>'
+  modal('<div class="dh"><h3>Void Logs</h3><p>Items voided after they were sent to the kitchen</p></div><div class="db">'+body+'</div>'
     +'<div class="df"><button class="sec" data-x>Close</button></div>',true);
 };
 $('#sysBtn').onclick=function(){
@@ -3530,11 +3581,11 @@ $('#sysBtn').onclick=function(){
     +'<div><label class="f">Card / Online Tax %</label><input class="inp" id="stCard" type="number" step="0.1" value="'+SET.tax_card+'"></div>'
     +'<div class="full"><label class="f">Default Service Charge %</label><input class="inp" id="stSvc" type="number" step="0.1" value="'+SET.service_charge+'"></div>'
     /* V202 — cashier ki discount had */
-    +'<div class="full"><label class="f">Cashier max discount % (is se zyada par manager password)</label><input class="inp" id="stMaxD" type="number" min="0" max="100" step="0.5" value="'+(SET.max_discount!=null?SET.max_discount:10)+'"></div>'
+    +'<div class="full"><label class="f">Cashier max discount % (above this needs the manager password)</label><input class="inp" id="stMaxD" type="number" min="0" max="100" step="0.5" value="'+(SET.max_discount!=null?SET.max_discount:10)+'"></div>'
     /* V171 — yeh RUPAY hai, percent nahi. Label par saaf likha hai
        warna malik 150 likh kar 150% samajh baithta. */
     +'<div class="full"><label class="f">Default Delivery Charge (PKR)</label><input class="inp" id="stDlv" type="number" min="0" step="1" value="'+(Number(SET.delivery_charge)||0)+'">'
-    +'<div style="font-size:10.5px;color:var(--ink2);margin-top:4px">Sirf Home Delivery bill par lagta hai. Tax is par nahi lagta. Cashier bill par badal sakta hai. 0 rakhein to band.</div></div>'
+    +'<div style="font-size:10.5px;color:var(--ink2);margin-top:4px">Only on Home Delivery bills. No tax on it. The cashier can change it on the bill. 0 = off.</div></div>'
     +'</div><button class="tb pri" id="stSave" style="margin-top:9px;width:100%">Save Tax Settings</button></div>'
     +'<div class="box"><b style="font-size:11px">Cloud Sync</b><div id="syncBox" style="margin-top:6px"></div>'
     +'<button class="tb" id="sysSync" style="width:100%;margin-top:8px">Sync Now</button></div>'
@@ -3634,7 +3685,7 @@ function showDiagnostics(){
   var items=(d.recent_items||[]).map(function(x){
     return '<div style="font-size:11px;padding:5px 0;border-bottom:1px dashed var(--l)"><b>'+esc(x.name)+'</b> &mdash; PKR '+esc(x.base_price)
       +' &middot; '+esc(x.cat)+' &middot; active:'+x.is_active+' pos:'+x.is_pos
-      +(x.site_id!==d.site_id?' <span style="color:var(--brand)">(doosri branch!)</span>':'')+'</div>'}).join('')
+      +(x.site_id!==d.site_id?' <span style="color:var(--brand)">(other branch!)</span>':'')+'</div>'}).join('')
     ||'<div class="cempty">No menu items</div>';
   /* RAW sample: agar name khali aaye to yahan foran nazar aa jayega */
   var rb=api('pos-boot'), rawHtml='';
@@ -3697,7 +3748,7 @@ function openGate(){
         if(cb)cb.onclick=function(){
           if(!sid){toast('Could not find the previous shift');return}
           /* V204 — cash manager ko diya: manager password se tasdeeq. */
-          askManager('Cash handover','Pichle account ka cash ('+money(amt)+') manager ko diya — manager password se tasdeeq karein.',function(pw){
+          askManager('Cash handover','Cash of the previous account ('+money(amt)+') handed to the manager — confirm with the manager password.',function(pw){
             var c=api('shift-clear-cash',{shift_id:sid,amount:amt,manager_password:pw});
             if(!c||!c.ok){toast((c&&c.message)||'Could not clear',true);return}
             el.textContent='Cleared. You can open your shift now.';
@@ -3740,8 +3791,8 @@ function tillCalcHtml(r,counted){
     + ln('Opening float',money(r.opening_cash))
     + ln('Cash sales',money(r.cash_sales))
     + ln('Less cash expenses','- '+money(r.cash_expenses))
-    + ln('<b>Daraz mein hone chahiyen</b>','<b>'+money(exp)+'</b>',true)
-    + ln('Aap ne gine',money(counted))
+    + ln('<b>Should be in the drawer</b>','<b>'+money(exp)+'</b>',true)
+    + ln('You counted',money(counted))
     + '<div class="kv" style="border-top:2px solid var(--ink);padding-top:7px">'
       + '<span><b>'+(Math.abs(v)<1?'BARABAR':(v>0?'CASH OVER':'CASH SHORT'))+'</b></span>'
       + '<b style="color:'+(Math.abs(v)<1?'var(--ok)':'var(--brand)')+'">'
@@ -3779,9 +3830,9 @@ function closeShift(){
      raqam likhta hai, phir neeche poora hisaab khud ba khud khul jata
      hai: opening + cash sale - kharcha = expected, aur farq.
      ============================================================ */
-  var ov=modal('<div class="dh"><h3>Shift Closing &mdash; '+esc(rep.shift_no)+'</h3><p>Pehle daraz ka cash ginein, phir yahan likhein</p></div>'
+  var ov=modal('<div class="dh"><h3>Shift Closing &mdash; '+esc(rep.shift_no)+'</h3><p>Count the cash in the drawer, then enter it here</p></div>'
     +'<div class="db">'+repRows(rep,true)
-    +'<div class="box"><label class="f">Daraz mein gine hue cash (PKR)</label>'
+    +'<div class="box"><label class="f">Cash counted in the drawer (PKR)</label>'
     +'<input class="inp" id="ac" type="number" inputmode="decimal" placeholder="ginti ke baad likhein"'
     +' style="font-size:17px;font-weight:800">'
     +'<div id="acCalc" class="hide" style="margin-top:11px"></div>'
@@ -3870,7 +3921,7 @@ function closeShift(){
 
   ov.querySelector('#cb').onclick=function(){
     var typed=String(ov.querySelector('#ac').value||'').trim();
-    if(typed===''){toast('Pehle daraz ka cash gin kar likhein');return}
+    if(typed===''){toast('Count the cash in the drawer and enter it first');return}
     this.disabled=true;this.textContent='Closing...';
     var r=api('shift-close',{actual_cash:Number(typed||0),
       /* BUG THA: `#clrChk` is modal mein hai hi nahi. `null.checked`
@@ -3879,7 +3930,7 @@ function closeShift(){
       note:ov.querySelector('#cn').value||'',
       clear_cash:(ov.querySelector('#clrChk')&&ov.querySelector('#clrChk').checked)?1:0});
     if(!r.ok){this.disabled=false;this.textContent='Close Shift and Report';
-      if(r.code==='OPEN_BILLS'){ infoBox('Pehle khule bill', r.message||''); return; }   /* V200 */
+      if(r.code==='OPEN_BILLS'){ infoBox('Close the open bills first', r.message||''); return; }   /* V200 */
       toast(r.message||'Failed');return}
     ov.remove();shift=null;renderStrip();
     /* Account band hote hi us shift ki poori report khud chhap jati hai —
@@ -3915,7 +3966,7 @@ function transferShift(rep){
       note:ov.querySelector('#trNote').value||''});
     if(!r.ok){this.disabled=false;this.textContent='Transfer & Handover';toast(r.message||'Failed');return}
     ov.remove();shift=null;renderStrip();
-    toast('Shift '+r.to+' ko transfer done ('+r.new_shift_no+')');
+    toast('Shift transferred to '+r.to+' ('+r.new_shift_no+')');
     showReport(r.report,true);
   };
 }
@@ -4222,4 +4273,4 @@ boot();
 <script src="/item_dialog.js?b=v220"></script>
 </body>
 </html>
-<!-- build: V220 build 2026-12-03 -->
+<!-- build: V221 build 2026-12-03 -->

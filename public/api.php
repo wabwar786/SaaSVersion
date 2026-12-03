@@ -42,7 +42,7 @@ function pos_open_bills_msg(string $shiftId):?string{
   $q->execute([site_id(),$shiftId]); $rows=$q->fetchAll();
   if(!$rows) return null;
   $list=implode(', ',array_map(fn($r)=>'#'.$r['bill_no'].' ('.($r['t']!==''?$r['t']:ucwords(strtolower(str_replace('_',' ',$r['m'])))).', '.number_format((float)$r['g']).')',$rows));
-  return count($rows).' bill abhi khule hain: '.$list.'. Pehle inhen charge karein, cancel karein, ya "Hand over" se agle cashier ko dein — phir account band karein.';
+  return count($rows).' bill(s) still open: '.$list.'. Charge or cancel them, or give them to the next cashier with "Hand over" — then close the account.';
 }
 /* V203 — discount ka manager password transaction se BAHAR parkho:
    ghalat koshish Audit log mein rahe (5 ghalat = 5 minute taala), aur
@@ -59,10 +59,10 @@ function login_failed(string $key):void{ \Aio\Services\LoginGuard::failed($key);
 function public_order_guard(string $siteId,bool $byIp):void{
   $p=DB::pdo();
   $q=$p->prepare("SELECT COUNT(*) FROM qr_orders WHERE site_id=? AND status='PENDING'");$q->execute([$siteId]);
-  if((int)$q->fetchColumn()>=30) fail('Restaurant abhi bohat busy hai — order ke liye phone karein.',429);
+  if((int)$q->fetchColumn()>=30) fail('The restaurant is very busy right now — please call to order.',429);
   if($byIp){
     $q=$p->prepare("SELECT COUNT(*) FROM audit_log WHERE action='PUBLIC_ORDER' AND ip_address=? AND created_at>NOW(6)-INTERVAL 10 MINUTE");$q->execute([client_ip()]);
-    if((int)$q->fetchColumn()>=10) fail('Is device se bohat zyada order — thori der baad koshish karein.',429);
+    if((int)$q->fetchColumn()>=10) fail('Too many orders from this device — please try again in a little while.',429);
   }
 }
 function public_order_log(string $tid,string $sid,string $oid,string $label):void{
@@ -76,7 +76,7 @@ function pos_items_only(array &$d):void{
 function pos_need_items(array $d):void{
   if(trim((string)($d['order_id']??''))!=='') return;
   foreach((array)($d['items']??[]) as $i){ if(is_array($i)&&(float)($i['qty']??0)>0) return; }
-  fail('Bill mein koi item nahi hai.',422);
+  fail('The bill has no items.',422);
 }
 function is_owner():bool{ if(Auth::isAdmin())return true; $u=current_user()??[]; return stripos((string)($u['role']??''),'owner')!==false; }
 /* V204 — manager password, har jagah ek hi pehra (5 ghalat = 5 minute taala). */
@@ -457,7 +457,7 @@ if(!in_array($a,$licenceOpen,true) && strpos($a,'sa-')!==0 && Auth::user()){
     if(!empty($lg['expired'])){
       http_response_code(402);
       echo json_encode(['ok'=>false,'licence_expired'=>true,
-        'message'=>($lg['message']?:'Your subscription has expired.').' Renew karne ke liye Activate screen kholein.'],
+        'message'=>($lg['message']?:'Your subscription has expired.').' Open the Activate screen to renew.'],
         JSON_UNESCAPED_UNICODE);
       exit;
     }
@@ -701,14 +701,14 @@ case 'sa-invoice-send':needSuper();$d=body();
  if(!$inv)fail('Invoice not found',404);
  $paid=($inv['status']==='PAID');
  $ph=trim((string)($d['phone']??''))?:\Aio\Services\InvoiceService::contactPhone($inv['tenant_id']);
- if($ph==='')fail('Is business ka WhatsApp number nahi hai — Licence control mein daal dein');
+ if($ph==='')fail('This business has no WhatsApp number — add it in Licence control');
  /* Pehle apni API se koshish; na lagi ho to wa.me ka link wapas. */
  $auto=\Aio\Services\InvoiceService::sendWhatsApp($inv,$ph,$paid);
  if(!$auto)\Aio\Services\InvoiceService::markSent($inv['id'],'WHATSAPP_MANUAL');
  ok(['sent'=>$auto,'phone'=>$ph,
      'wa'=>\Aio\Services\InvoiceService::waLink($inv,$ph,$paid),
      'link'=>\Aio\Services\InvoiceService::link($inv),
-     'message'=>$auto?'WhatsApp par bhej diya':'WhatsApp khol kar bhejein']);
+     'message'=>$auto?'Sent on WhatsApp':'Open WhatsApp and send it']);
 
 case 'sa-invoice-auto':needSuper();
  ok(\Aio\Services\InvoiceService::runAutoInvoicing());
@@ -1226,7 +1226,7 @@ case 'pos-hold-cancel':needLogin();Auth::requireModule('pos');$d=body();
  $printed=(int)$pq->fetchColumn()>0;
  if(((int)$ord['sent']>0 || $printed) && !Auth::isManager()){
    $pw=(string)($d['password']??'');
-   if($pw==='')fail(((int)$ord['sent']>0?'Items have gone to the kitchen':'Is bill ki parchi print ho chuki hai').' — manager approval is required',403);
+   if($pw==='')fail(((int)$ord['sent']>0?'Items have gone to the kitchen':'This bill has already been printed').' — manager approval is required',403);
    /* V203 — wahi pehra (5 ghalat = 5 minute taala). */
    $mr=PosService::managerByPassword($pw,'cancel bill');
    if(empty($mr['ok']))fail($mr['message'],403);
@@ -1240,7 +1240,7 @@ case 'pos-hold-cancel':needLogin();Auth::requireModule('pos');$d=body();
     pata hi nahi chalta tha. Ab bill, raqam, items aur wajah. */
  $iq=$p->prepare("SELECT GROUP_CONCAT(CONCAT(ROUND(qty,2),' x ',item_name_snapshot) SEPARATOR ', ') FROM order_items WHERE order_id=? AND status='ACTIVE'");$iq->execute([$id]);
  $gq=$p->prepare("SELECT grand_total FROM orders WHERE id=?");$gq->execute([$id]);
- Audit::log('BILL_CANCELLED','pos',['id'=>$id,'label'=>substr('Bill '.$ord['bill_no'].' Rs '.round((float)$gq->fetchColumn()).($printed?' (parchi print ho chuki thi)':'').': '.(string)$iq->fetchColumn().($reason!==''?' — '.$reason:''),0,200)]);
+ Audit::log('BILL_CANCELLED','pos',['id'=>$id,'label'=>substr('Bill '.$ord['bill_no'].' Rs '.round((float)$gq->fetchColumn()).($printed?' (already printed)':'').': '.(string)$iq->fetchColumn().($reason!==''?' — '.$reason:''),0,200)]);
  \Aio\Services\PosService::cancelSlipForOrder($id);   /* V201 — kitchen ko cancel parchi */
  ok(['cancelled'=>$ord['bill_no']]);
 
@@ -1601,7 +1601,38 @@ case 'pos-settings':needLogin();
 case 'pos-settings-save':needLogin();if(!Auth::isManager())fail('Only an Admin or Manager can change settings',403);$d=body();
  try{$val=SettingsService::saveTaxes($d);}catch(Throwable $e){fail($e->getMessage());}
  ok(['settings'=>$val+['tax_mode'=>\Aio\Services\TaxMode::current()]]);
-case 'menu-item-image':needLogin();if(!Auth::isManager())fail('Only an Admin or Manager can change pictures',403);$d=body();$mid=(string)($d['menu_item_id']??'');$url=trim((string)($d['image_url']??''));if($mid===''||!preg_match('/^[0-9a-f-]{36}$/i',$mid))fail('Item required');if($url!==''&&strlen($url)>1500000)fail('Image too large (max ~1MB)');if($url!==''&&!preg_match('#^(https?://|data:image/)#i',$url))fail('A valid image URL or uploaded image is required');$p=DB::pdo();$q=$p->prepare("SELECT id FROM menu_items WHERE id=? AND site_id=? AND deleted_at IS NULL");$q->execute([$mid,site_id()]);if(!$q->fetchColumn())fail('Item not found');$p->prepare("UPDATE menu_items SET image_url=?,updated_at=NOW(6) WHERE id=?")->execute([$url!==''?$url:null,$mid]);ok(['id'=>$mid,'image_url'=>$url]);
+/* ============================================================
+   V221 — MENU ITEM KI TASWEER (POS, tablet, QR menu, app menu).
+   JSON ab sirf link deta hai (MenuItemService::imgOut); tasweer yahan se.
+   Login nahi maangta: QR menu ka customer bhi yahi link kholta hai, aur
+   item id (UUID) ke bagair kuch nahi milta — tasweer koi raaz nahi.
+   Link mein version hai, is liye browser saal bhar yaad rakhta hai.
+   Purani bari tasweer (1MB) bhi yahan chhoti kar ke bheji jati hai.
+   ============================================================ */
+case 'menu-image':
+ $mid=(string)($_GET['id']??'');
+ if(!preg_match('/^[0-9a-f-]{36}$/i',$mid)){http_response_code(404);exit;}
+ $iq=DB::pdo()->prepare("SELECT image_url FROM menu_items WHERE id=? AND deleted_at IS NULL");$iq->execute([$mid]);
+ $u=(string)($iq->fetchColumn()?:'');
+ if($u===''){http_response_code(404);exit;}
+ if(preg_match('#^https?://#i',$u)){header('Location: '.$u,true,302);exit;}
+ if(!preg_match('#^data:(image/[a-z0-9.+-]+);base64,#i',$u,$mm)){http_response_code(404);exit;}
+ $u=\Aio\Services\MenuItemService::shrinkDataUri($u);
+ preg_match('#^data:(image/[a-z0-9.+-]+);base64,(.*)$#is',$u,$mm);
+ $bin=base64_decode($mm[2]??'',true);
+ /* sirf asli tasweer — SVG / HTML is origin par script chala sakte hain */
+ if($bin===false||!in_array(strtolower($mm[1]??''),['image/jpeg','image/jpg','image/png','image/webp','image/gif'],true)){http_response_code(404);exit;}
+ $etag='"'.md5($bin).'"';
+ header_remove('Pragma');
+ header('Cache-Control: public, max-age=31536000, immutable');
+ header('ETag: '.$etag);
+ if(trim((string)($_SERVER['HTTP_IF_NONE_MATCH']??''))===$etag){http_response_code(304);exit;}
+ header('Content-Type: '.strtolower($mm[1]));
+ header('Content-Length: '.strlen($bin));
+ header('X-Content-Type-Options: nosniff');
+ echo $bin;exit;
+
+case 'menu-item-image':needLogin();if(!Auth::isManager())fail('Only an Admin or Manager can change pictures',403);$d=body();$mid=(string)($d['menu_item_id']??'');$url=trim((string)($d['image_url']??''));if($mid===''||!preg_match('/^[0-9a-f-]{36}$/i',$mid))fail('Item required');if($url!==''&&strlen($url)>1500000)fail('Image too large (max ~1MB)');if($url!==''&&!preg_match('#^(https?://|data:image/(jpeg|jpg|png|webp|gif);base64,)#i',$url))fail('A valid image URL or uploaded image (JPG, PNG, WEBP, GIF) is required');if(stripos($url,'data:image/')===0)$url=\Aio\Services\MenuItemService::shrinkDataUri($url);/* V221 — bari tasweer 600px JPEG */$p=DB::pdo();$q=$p->prepare("SELECT id FROM menu_items WHERE id=? AND site_id=? AND deleted_at IS NULL");$q->execute([$mid,site_id()]);if(!$q->fetchColumn())fail('Item not found');$p->prepare("UPDATE menu_items SET image_url=?,updated_at=NOW(6) WHERE id=?")->execute([$url!==''?$url:null,$mid]);ok(['id'=>$mid,'image_url'=>$url]);
 case 'pos-verify-manager':needLogin();$d=body();
  /* V203 — 5 ghalat = 5 minute taala (PosService::managerByPassword). */
  $r=PosService::managerByPassword((string)($d['password']??''),(string)($d['why']??'approval'));
@@ -2082,8 +2113,8 @@ case 'qr-start':$p=DB::pdo();$tid=(string)($_GET['t']??'');$sid=(string)($_GET['
  $tok=bin2hex(random_bytes(20));$qid=uuid();
  $p->prepare("INSERT INTO qr_sessions(id,tenant_id,site_id,table_id,table_name,token,status,started_at,expires_at) VALUES(?,?,?,?,?,?,'ACTIVE',NOW(6),DATE_ADD(NOW(6),INTERVAL ? MINUTE))")
    ->execute([$qid,$t['tenant_id'],$t['site_id'],$t['id'],$t['display_name'],$tok,$mins]);
- $mq=$p->prepare("SELECT mi.id,mi.name,mi.base_price,mi.image_url,COALESCE(mc.name,'General') cat FROM menu_items mi LEFT JOIN menu_categories mc ON mc.id=mi.category_id WHERE mi.site_id=? AND mi.is_active=1 AND mi.is_online=1 AND mi.deleted_at IS NULL ORDER BY COALESCE(mc.sort_order,999),mi.name");$mq->execute([$sid]);
- $items=array_map(fn($x)=>['id'=>$x['id'],'name'=>$x['name'],'price'=>(float)$x['base_price'],'cat'=>$x['cat'],'img'=>$x['image_url']?:''],$mq->fetchAll());
+ $mq=$p->prepare("SELECT mi.id,mi.name,mi.base_price,".\Aio\Services\MenuItemService::imgSql('mi').",COALESCE(mc.name,'General') cat FROM menu_items mi LEFT JOIN menu_categories mc ON mc.id=mi.category_id WHERE mi.site_id=? AND mi.is_active=1 AND mi.is_online=1 AND mi.deleted_at IS NULL ORDER BY COALESCE(mc.sort_order,999),mi.name");$mq->execute([$sid]);
+ $items=array_map(fn($x)=>['id'=>$x['id'],'name'=>$x['name'],'price'=>(float)$x['base_price'],'cat'=>$x['cat'],'img'=>\Aio\Services\MenuItemService::imgOut((string)$x['id'],$x['image_url'])],$mq->fetchAll());   /* V221 link, not the picture */
  $bq=$p->prepare("SELECT COALESCE(display_name,name) n,logo_url,brand_color FROM tenants WHERE id=?");$bq->execute([$t['tenant_id']]);$br=$bq->fetch()?:[];
  ok(['token'=>$tok,'table'=>$t['display_name'],'expires_min'=>$mins,'menu'=>$items,
      'brand'=>['name'=>$br['n']??'Restaurant','logo'=>$br['logo_url']??'','color'=>$br['brand_color']??'']]);
@@ -2105,12 +2136,12 @@ case 'qr-order':$p=DB::pdo();$d=body();$tok=(string)($d['token']??'');if($tok===
     IP ki had QR par nahi: restaurant ke WiFi par sab mehmanon ka ek hi IP. */
  public_order_guard((string)$ses['site_id'],false);
  $tq=$p->prepare("SELECT COUNT(*) FROM qr_orders WHERE site_id=? AND table_name=? AND status='PENDING'");$tq->execute([$ses['site_id'],$ses['table_name']]);
- if((int)$tq->fetchColumn()>=3) fail('Is table ke 3 order pehle se intezar mein hain — cashier ke confirm karne ka intezar karein.',429);
+ if((int)$tq->fetchColumn()>=3) fail('This table already has 3 orders waiting — please wait for the cashier to confirm them.',429);
  $oid=uuid();
  $p->prepare("INSERT INTO qr_orders(id,tenant_id,site_id,session_id,table_name,items_json,total,status,note,created_at) VALUES(?,?,?,?,?,?,?,'PENDING',?,NOW(6))")
    ->execute([$oid,$ses['tenant_id'],$ses['site_id'],$ses['id'],$ses['table_name'],json_encode($clean,JSON_UNESCAPED_UNICODE),$tot,(string)($d['note']??'')]);
  public_order_log((string)$ses['tenant_id'],(string)$ses['site_id'],$oid,'QR '.$ses['table_name']);   /* V205 */
- ok(['order_id'=>$oid,'total'=>$tot,'status'=>'PENDING','message'=>'Order cashier ko bhej diya gaya - confirm hone ka intezar please']);
+ ok(['order_id'=>$oid,'total'=>$tot,'status'=>'PENDING','message'=>'Your order has been sent to the cashier — please wait for confirmation']);
 /* ================= CUSTOMER MOBILE APP (PWA) =================
    Yeh wahi qr_sessions / qr_orders istemal karta hai jo table-QR
    istemal karta hai — naya system nahi. Farq sirf itna: session kisi
@@ -2129,14 +2160,14 @@ case 'app-menu':$p=DB::pdo();
  $sq=$p->prepare("SELECT id,name FROM sites WHERE tenant_id=? ORDER BY created_at LIMIT 1");
  $sq->execute([$t['id']]); $site=$sq->fetch();
  if(!$site)fail('Business not set up yet',404);
- $mq=$p->prepare("SELECT mi.id,mi.name,mi.description,mi.base_price,mi.image_url,
+ $mq=$p->prepare("SELECT mi.id,mi.name,mi.description,mi.base_price,".\Aio\Services\MenuItemService::imgSql('mi').",
                          COALESCE(mc.name,'General') cat
                     FROM menu_items mi LEFT JOIN menu_categories mc ON mc.id=mi.category_id
                    WHERE mi.site_id=? AND mi.is_active=1 AND mi.is_online=1 AND mi.deleted_at IS NULL
                    ORDER BY COALESCE(mc.sort_order,999),mi.name");
  $mq->execute([$site['id']]);
  $items=array_map(fn($x)=>['id'=>$x['id'],'name'=>$x['name'],'desc'=>(string)($x['description']??''),
-                           'price'=>(float)$x['base_price'],'cat'=>$x['cat'],'img'=>$x['image_url']?:''],
+                           'price'=>(float)$x['base_price'],'cat'=>$x['cat'],'img'=>\Aio\Services\MenuItemService::imgOut((string)$x['id'],$x['image_url'])],   /* V221 */
                   $mq->fetchAll());
  ok(['business'=>['slug'=>$slug,'name'=>$t['n'],'logo'=>$t['logo_url']?:'','color'=>$t['brand_color']?:'',
                   'branch'=>$site['name']],
@@ -2458,7 +2489,7 @@ case 'order-void':needLogin();$d=body();
  $sq=$p->prepare("SELECT cs.status,cs.shift_no,o.bill_no,o.grand_total FROM orders o JOIN payments pp ON pp.order_id=o.id JOIN cashier_shifts cs ON cs.id=pp.shift_id WHERE o.id=? AND o.site_id=? LIMIT 1");
  $sq->execute([(string)($d['id']??''),site_id()]);$so=$sq->fetch();
  if($so && $so['status']==='CLOSED'){
-   if(!is_owner())fail('Yeh bill band account '.$so['shift_no'].' ka hai — sirf Owner / Admin void kar sakta hai.',403);
+   if(!is_owner())fail('This bill belongs to closed account '.$so['shift_no'].' — only the Owner / Admin can void it.',403);
    Audit::log('VOID_AFTER_CLOSE','pos',['id'=>(string)$d['id'],'label'=>'Bill '.$so['bill_no'].' Rs '.round((float)$so['grand_total']).' (account '.$so['shift_no'].')']);
  }
  try{$r=DeleteService::voidOrder((string)($d['id']??''),(string)($d['reason']??''),$mid);}
@@ -2612,7 +2643,7 @@ case 'device-pair-claim':
  $q->execute([$tok]);$dev=$q->fetch();
  if(!$dev)fail('Invalid pairing code - generate a new QR from the POS',401);
  if($dev['status']==='REVOKED')fail('This device has been revoked',403);
- if($dev['status']==='PENDING'&&!(int)$dev['alive'])fail('Pairing code ka waqt khatam - POS se new QR create',401);
+ if($dev['status']==='PENDING'&&!(int)$dev['alive'])fail('The pairing code has expired — create a new QR code on the POS',401);
  /* device ko us user ki session mil jati hai jisne QR banaya (role-limited) */
  $uq=$p->prepare("SELECT * FROM users WHERE id=? AND status='ACTIVE' AND deleted_at IS NULL");
  $uq->execute([$dev['user_id']]);$u=$uq->fetch();
@@ -3171,7 +3202,7 @@ case 'pos-finalize':needLogin();Auth::requireModule('pos');$d=body();
  if(trim((string)($d['order_id']??''))==='') $d['bill_no']=pos_bill_guard($d);
  /* V204 — khali bill charge nahi hota (pehle 0 ka band bill ban jata). */
  $__has=false; foreach((array)($d['items']??[]) as $__i){ if(is_array($__i)&&(float)($__i['qty']??0)>0){$__has=true;break;} }
- if(!$__has)fail('Bill mein koi item nahi hai.',422);
+ if(!$__has)fail('The bill has no items.',422);
  pos_disc_pw($d);   /* V203 */
  try{$id=PosService::finalize($d,$d['items']??[]);}catch(\Aio\Services\PosConflict $e){pos_conflict($e);}
  /* Parchi par WAHI number jo order par waqai likha hai — guard ya id
@@ -3771,7 +3802,7 @@ case 'sa-owner-mobile-toggle':needSuper();
  $base=rtrim((string)(cfg('app.base_url')?:''),'/');
  ok(['enabled'=>$on,
      'link'=>$base.'/m'.($row['slug']?('?b='.rawurlencode((string)$row['slug'])):''),
-     'message'=>$on?'Owner app chalu kar diya':'Owner app band kar diya']);
+     'message'=>$on?'Owner app switched on':'Owner app switched off']);
 
 case 'sa-features-get':
  /* ============================================================
@@ -4073,7 +4104,7 @@ case 'sa-demo-create':needSuper();$d=body();
      : \Aio\Services\DemoBusiness::seed($tid2,$sid2);
    \Aio\Services\AdminData::audit('console',$tid2,'DEMO_CREATE',$industry.' demo with sample data');
    ok($r+['demo'=>true,'industry'=>$industry,'seeded'=>$seeded,
-     'message'=>$nm.' ('.$industry.') demo ban gaya. Customer ka daala hua data har '
+     'message'=>$nm.' ('.$industry.') demo created. Data entered by the customer is cleared every '
        .\Aio\Services\DemoBusiness::RESET_DAYS.' days; sample data is kept.']);
  }catch(Throwable $e){fail($e->getMessage());}
 
@@ -4765,4 +4796,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V214 build 2026-11-29
+// build: V221 build 2026-12-03

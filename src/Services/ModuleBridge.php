@@ -767,7 +767,7 @@ final class ModuleBridge
            0 nahi to inkaar; purane customer ko edit kare to us ka discount
            wahi rehta hai jo manager ne rakha. */
         if (!\Aio\Auth::isManager()) {
-            if ($id === '' && $dp > 0) throw new \RuntimeException('Customer discount sirf manager / owner set kar sakta hai.');
+            if ($id === '' && $dp > 0) throw new \RuntimeException('Only a manager or the owner can set a customer discount.');
             if ($id !== '') {
                 $cq = $p->prepare("SELECT COALESCE(discount_pct,0) FROM customers WHERE id=? AND tenant_id=?");
                 $cq->execute([$id, tenant_id()]); $dp = (float)$cq->fetchColumn();
@@ -984,4 +984,4 @@ final class ModuleBridge
     }
 }
 
-// build: V214 build 2026-11-29
+// build: V221 build 2026-12-03

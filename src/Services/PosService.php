@@ -20,7 +20,7 @@ final class PosService {
     if($qty<=0.0001) return;
     $u=current_user()??[];
     $by=\Aio\Auth::isManager() ? (string)($u['name']??$u['full_name']??'Manager') : (string)(self::$voidMgr??'');
-    if($by==='') throw new PosConflict('VOID_APPROVAL','"'.$item.'" kitchen ja chuka hai — kam karne / hatane ke liye manager password chahiye.');
+    if($by==='') throw new PosConflict('VOID_APPROVAL','"'.$item.'" has gone to the kitchen — reducing or removing it needs the manager password.');
     $bill=self::billOf($p,$order);
     $rec=['bill'=>$bill,'item'=>$item,'qty'=>$qty,'reason'=>(string)(self::$voidInfo['reason']?:'—'),'note'=>(string)self::$voidInfo['note'],
           'approvedBy'=>$by,'by'=>(string)($u['name']??$u['full_name']??''),'at'=>date('d/m/Y, h:i A'),'server'=>1,'order_id'=>$order];
@@ -480,16 +480,16 @@ final class PosService {
                 $rev = trim((string)($d['rev'] ?? ''));
                 if ($rev !== '' && (int)$rev !== (int)$o['row_version']) {
                     throw new PosConflict('CHANGED',
-                        'Bill #'.$bn.' doosri jagah (counter / tablet) badla gaya hai. '
-                       .'Taaza bill khol diya gaya hai — check kar ke dobara karein.', $bn, (string)$o['id']);
+                        'Bill #'.$bn.' was changed somewhere else (counter / tablet). '
+                       .'The latest bill has been opened — check it and try again.', $bn, (string)$o['id']);
                 }
                 self::touchOrder($p, (string)$o['id'], $d);
                 return (string)$o['id'];
             }
             throw new PosConflict('CLOSED',
                 $o['order_status'] === 'CLOSED'
-                  ? 'Bill #'.$bn.' pehle hi band (paid) ho chuka hai — dobara charge nahi hua.'
-                  : 'Bill #'.$bn.' cancel ho chuka hai — is par kaam nahi ho sakta.',
+                  ? 'Bill #'.$bn.' is already closed (paid) — it was not charged again.'
+                  : 'Bill #'.$bn.' has been cancelled — it cannot be changed.',
                 $bn, (string)$o['id']);
         }
         $ex = $p->prepare("SELECT COUNT(*) FROM orders WHERE id=?");
@@ -528,7 +528,7 @@ final class PosService {
                    tablet ko taaza bill dikhao. */
                 if (!empty($d['table_fresh'])) {
                     $bq=$p->prepare("SELECT bill_no FROM orders WHERE id=?"); $bq->execute([$openId]);
-                    throw new PosConflict('CHANGED','Is table par abhi bill khul chuka hai — taaza bill dekh kar dobara bhejein.',
+                    throw new PosConflict('CHANGED','A bill was just opened on this table — check the latest bill and send again.',
                                           (string)$bq->fetchColumn(), (string)$openId);
                 }
                 self::touchOrder($p, (string)$openId, $d);
@@ -648,13 +648,13 @@ final class PosService {
     $side=self::billSide($bill);
     if(cfg('app.role')==='cloud'){
         if($side==='') return '';
-        return 'Yeh bill shop PC ('.$side.') ka hai — wahan charge karein. Cloud se is bill ko badla ya charge nahi kiya ja sakta.';
+        return 'This bill belongs to shop PC ('.$side.') — charge it there. It cannot be changed or charged from the cloud.';
     }
     $mine=rtrim(PageData::billPrefix(),'-');
     if($mine==='' || $side===$mine) return '';
     return $side===''
-        ? 'Yeh bill cloud par bana hai — wahin charge karein. Shop PC se is bill ko badla ya charge nahi kiya ja sakta.'
-        : 'Yeh bill doosre shop PC ('.$side.') ka hai — wahan charge karein.';
+        ? 'This bill was made on the cloud — charge it there. It cannot be changed or charged from the shop PC.'
+        : 'This bill belongs to another shop PC ('.$side.') — charge it there.';
  }
  private static function sameSideOrStop(PDO $p,string $id):void{
     $q=$p->prepare("SELECT bill_no FROM orders WHERE id=? LIMIT 1");$q->execute([$id]);
@@ -841,8 +841,8 @@ final class PosService {
     $q->execute([site_id(),$tableId,(string)($exceptOrder??'')]);
     if($o=$q->fetch(PDO::FETCH_ASSOC)){
         throw new PosConflict($kind, $kind==='TABLE_BUSY'
-            ? $o['display_name'].' par pehle se bill #'.$o['bill_no'].' khula hai — aap ke items usi bill mein daal diye gaye hain. Check kar ke dobara bhejein / charge karein.'
-            : $o['display_name'].' par bill #'.$o['bill_no'].' khula hai — yeh bill wahan nahi ja sakta. Doosra table chunein.',
+            ? $o['display_name'].' already has open bill #'.$o['bill_no'].' — your items were added to that bill. Check it, then send / charge again.'
+            : $o['display_name'].' has open bill #'.$o['bill_no'].' — this bill cannot move there. Choose another table.',
             (string)$o['bill_no'],(string)$o['id']);
     }
  }
@@ -895,7 +895,7 @@ final class PosService {
         try{ Audit::log('DISCOUNT_APPROVED','pos',['id'=>$order,'label'=>round($pct,1).'% by '.$mgr]); }catch(\Throwable $e){}
         return;
     }
-    throw new PosConflict('DISC_LIMIT','Discount '.round($pct,1).'% hai — cashier '.rtrim(rtrim(number_format($max,2,'.',''),'0'),'.').'% tak de sakta hai. Zyada ke liye manager password chahiye.');
+    throw new PosConflict('DISC_LIMIT','Discount is '.round($pct,1).'% — a cashier can give up to '.rtrim(rtrim(number_format($max,2,'.',''),'0'),'.').'%. More needs the manager password.');
  }
  /* ============================================================
     V203 — KAL KA HOLD BILL AAJ CHARGE HO TO AAJ KI SALE.
@@ -924,7 +924,7 @@ final class PosService {
     $p=DB::pdo(); $uid=current_user()['id']??'';
     $lq=$p->prepare("SELECT COUNT(*),MIN(created_at) FROM audit_log WHERE user_id=? AND action='MGR_PW_FAIL' AND created_at>NOW(6)-INTERVAL 5 MINUTE");
     $lq->execute([$uid]); $l=$lq->fetch(PDO::FETCH_NUM);
-    if((int)$l[0]>=5) return ['ok'=>false,'locked'=>true,'message'=>'5 dafa ghalat manager password — 5 minute baad dobara koshish karein.'];
+    if((int)$l[0]>=5) return ['ok'=>false,'locked'=>true,'message'=>'Wrong manager password 5 times — try again in 5 minutes.'];
     if($pw==='') return ['ok'=>false,'message'=>'Manager password is required'];
     $mq=$p->prepare("SELECT DISTINCT u.id,u.full_name,u.password_hash FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id LEFT JOIN roles r ON r.id=ur.role_id
                       WHERE u.tenant_id=? AND u.status='ACTIVE' AND u.deleted_at IS NULL
@@ -935,7 +935,7 @@ final class PosService {
     }
     try{ Audit::log('MGR_PW_FAIL','pos',['label'=>$why]); }catch(\Throwable $e){}
     $left=4-(int)$l[0];
-    return ['ok'=>false,'message'=>'Incorrect manager password'.($left>0?' ('.$left.' koshish baqi)':' — 5 minute ka taala laga diya gaya.')];
+    return ['ok'=>false,'message'=>'Incorrect manager password'.($left>0?' ('.$left.' tries left)':' — locked for 5 minutes.')];
  }
  /* ============================================================
     V205 — PAISA SIRF APNE KHULE ACCOUNT MEIN.
@@ -947,7 +947,7 @@ final class PosService {
  private static function ownShiftOrStop(PDO $p):void{
     $q=$p->prepare("SELECT id FROM cashier_shifts WHERE site_id=? AND cashier_user_id=? AND status='OPEN' AND deleted_at IS NULL LIMIT 1");
     $q->execute([site_id(),current_user()['id']??'']);
-    if(!$q->fetchColumn()) throw new PosConflict('SHIFT_CLOSED','Aap ka account band ho chuka hai — naya account kholein. Bill save nahi hua, cart wahin hai.');
+    if(!$q->fetchColumn()) throw new PosConflict('SHIFT_CLOSED','Your account has been closed — open a new account. The bill was not saved; the cart is still there.');
  }
  private static function lockSite(PDO $p):void{
     $p->prepare("SELECT id FROM sites WHERE id=? FOR UPDATE")->execute([site_id()]);
@@ -958,7 +958,7 @@ final class PosService {
             return DB::tx(function(PDO $p)use($fn){
                 $r=$fn($p);
                 if(!$p->inTransaction())
-                    throw new \RuntimeException('Bill save beech mein ruk gaya — dobara koshish karein.');
+                    throw new \RuntimeException('Saving the bill stopped half-way — please try again.');
                 return $r;
             });
         }catch(\PDOException $e){
@@ -1216,4 +1216,4 @@ final class PosService {
  private static function queueSync(PDO $p,string $table,string $id,string $op):void{$q=$p->prepare("SELECT id FROM sync_nodes WHERE tenant_id=? AND site_id=? AND node_type='EDGE' AND status='ACTIVE' LIMIT 1");$q->execute([tenant_id(),site_id()]);$node=$q->fetchColumn();if(!$node)return;$p->prepare("INSERT INTO sync_outbox(id,tenant_id,site_id,source_node_id,entity_table,entity_id,operation_type,payload_json,idempotency_key,status) VALUES(?,?,?,?,?,?,?,?,?,'PENDING')")->execute([uuid(),tenant_id(),site_id(),$node,$table,$id,$op,json_encode(['id'=>$id]),uuid()]);}
 }
 
-// build: V220 build 2026-12-03
+// build: V221 build 2026-12-03

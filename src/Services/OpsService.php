@@ -60,7 +60,7 @@ final class OpsService
             "SELECT kti.kitchen_ticket_id AS tid, kti.qty_sent AS qty,
                     CASE WHEN oi.status='VOID' THEN 'CANCELLED' ELSE kti.item_status END AS item_status,
                     CASE WHEN oi.status='VOID' THEN 'CANCELLED - mat banayein'
-                         WHEN oi.qty < kti.qty_sent THEN CONCAT('Sirf ', TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM oi.qty)), ' banayein - baqi cancel')
+                         WHEN oi.qty < kti.qty_sent THEN CONCAT('Make only ', TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM oi.qty)), ' - rest cancelled')
                          ELSE kti.note_snapshot END AS note,
                     CONCAT(CASE WHEN oi.status='VOID' THEN 'CANCELLED: '
                                 WHEN oi.qty < kti.qty_sent THEN 'KAM: ' ELSE '' END,
@@ -1450,4 +1450,4 @@ final class OpsService
     }
 }
 
-// build: V206 build 2026-11-18
+// build: V221 build 2026-12-03

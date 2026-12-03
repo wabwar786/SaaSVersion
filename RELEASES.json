@@ -1,6 +1,7 @@
 {
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
+    {"build": "V221 build 2026-12-03", "for": ["RESTAURANT"], "note": "Sale point audit fixes: F-keys and Esc work right after a print; menu photos are resized and sent as cached links (fast POS load); top bar and key bar fit 1024 / 1366 screens; all POS / QR / server messages in English."},
     {"build": "V220 build 2026-12-03", "for": ["RESTAURANT"], "note": "Menu item setting Kitchen print (KOT): Yes / No. No = the item is on the bill but KOT makes no kitchen slip for it (raita, salad, cold drink, water). Default Yes for every item."},
     {"build": "V219 build 2026-12-02", "for": ["RESTAURANT"], "note": "Duplicate bill (F6) now prints exactly like Close bill: straight to the bill printer, paper as long as the bill, with *** DUPLICATE COPY ***. No PDF tab, no Ctrl+P, no long paper."},
     {"build": "V218 build 2026-11-30", "for": ["RETAIL"], "note": "Retail: item import - category / department column chosen by tick box, same barcode dropped, short codes accepted, items with no proper barcode get an automatic code, price 0 imported as Inactive. Purchase Return is now the Purchase Entry screen in red, bill optional, Load items from bill, never more than the bill. Old Pay button opens Supplier Payment. Retail now syncs with the cloud (sales, stock, purchases, returns, supplier ledger, payment slips, CPV / BPV)."},
