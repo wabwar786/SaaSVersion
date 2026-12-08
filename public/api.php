@@ -4282,25 +4282,28 @@ case 'sa-licence-renew':needSuper();$d=body();
  try{
    $p->beginTransaction();
    $inv=\Aio\Services\InvoiceService::forRenewal($tid,$months,$amount,$end,$su['id']??null);
+   /* V225 — the licence is extended ONLY when the payment is in.
+      "Not paid yet" makes / updates the invoice and nothing else. */
+   if($paid){
    $sq=$p->prepare("SELECT id FROM tenant_subscriptions WHERE tenant_id=? ORDER BY created_at DESC LIMIT 1");
    $sq->execute([$tid]);$sub=$sq->fetchColumn();
    if($sub){$p->prepare("UPDATE tenant_subscriptions SET expiry_date=?,status='ACTIVE',updated_at=NOW(6) WHERE id=?")->execute([$end,$sub]);}
    else{$p->prepare("INSERT INTO tenant_subscriptions(id,tenant_id,status,amount,start_date,expiry_date,created_by) VALUES(?,?,'ACTIVE',?,CURDATE(),?,?)")
           ->execute([uuid(),$tid,$inv['total'],$end,$su['id']??null]);}
    $p->prepare("UPDATE tenants SET status='ACTIVE',updated_at=NOW(6) WHERE id=?")->execute([$tid]);
-   if($paid){
      $inv=\Aio\Services\InvoiceService::markPaid((string)$inv['id'],['method'=>(string)($d['method']??'CASH'),
        'reference'=>(string)($d['reference']??''),'payer_name'=>(string)($d['payer_name']??'')],$su['id']??null);
    }
    $p->commit();
  }catch(Throwable $e){if($p->inTransaction())$p->rollBack();fail($e->getMessage());}
- \Aio\Services\AdminData::audit((string)($su['email']??'super'),$tid,'LICENCE_RENEW',
-   $t['name'].' till '.$end.' / '.$inv['invoice_no'].' PKR '.$inv['total'].($paid?' PAID '.strtoupper((string)($d['method']??'CASH')):' UNPAID'));
+ \Aio\Services\AdminData::audit((string)($su['email']??'super'),$tid,$paid?'LICENCE_RENEW':'INVOICE_SENT',
+   $t['name'].($paid?' till ':' invoice for period ending ').$end.' / '.$inv['invoice_no'].' PKR '.$inv['total'].($paid?' PAID '.strtoupper((string)($d['method']??'CASH')):' UNPAID'));
  $ph=\Aio\Services\InvoiceService::contactPhone($tid);$sent=false;
  if($ph!==''){$sent=\Aio\Services\InvoiceService::sendWhatsApp($inv,$ph,$paid);}
  ok(['invoice'=>$inv,'end'=>$end,'paid'=>$paid,'link'=>\Aio\Services\InvoiceService::link($inv),
      'phone'=>$ph,'sent'=>$sent,'wa'=>$ph!==''?\Aio\Services\InvoiceService::waLink($inv,$ph,$paid):'',
-     'message'=>$t['name'].': licence till '.$end.' · '.$inv['invoice_no'].($paid?' paid':' sent for payment')]);
+     'message'=>$paid?($t['name'].': licence till '.$end.' · '.$inv['invoice_no'].' paid')
+                     :($inv['invoice_no'].' for '.$t['name'].' — PKR '.number_format((float)$inv['total'],0).'. The licence is extended when this invoice is paid.')]);
 
 case 'sa-licence-get':needSuper();
  $tid=(string)($_GET['tenant_id']??'');if($tid==='')fail('tenant_id is required');
@@ -4947,4 +4950,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V224 build 2026-12-08
+// build: V225 build 2026-12-08
