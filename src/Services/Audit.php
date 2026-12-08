@@ -34,7 +34,8 @@ final class Audit
                 function_exists('tenant_id') ? tenant_id() : null,
                 function_exists('site_id') ? site_id() : null,
                 $u['id'] ?? null,
-                (string)($u['username'] ?? $u['email'] ?? $u['full_name'] ?? 'system'),
+                substr((string)($u['username'] ?? $u['email'] ?? $u['full_name'] ?? 'system')
+                    . (($im = Auth::impersonator()) ? ' (via Super Admin '.$im['by'].')' : ''), 0, 120),
                 (string)($u['role_name'] ?? (Auth::isAdmin() ? 'Admin' : (Auth::isManager() ? 'Manager' : 'User'))),
                 strtoupper($action),
                 $module,
@@ -100,4 +101,4 @@ final class Audit
     }
 }
 
-// build: V77 build 2026-08-28
+// build: V222 build 2026-12-08

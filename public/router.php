@@ -473,6 +473,28 @@ if($uiDir!=='approved_ui/retail' &&
      raha — nateeja: update lagne ke BAAD bhi screen purani hi dikhti. */
   $tail.='<script src="/ops_db.js?b=v204"></script>';
 
+/* V222 — Super Admin "Login as": red frame + bar on every page of that
+   session (restaurant, retail and POS), with Exit. Nothing is added for
+   normal sign-ins. */
+if(!in_array($name,$publicPages,true) && Auth::user() && ($__im=Auth::impersonator())){
+  $__t='Super Admin — logged in as '.$__im['user'].' · '.$__im['tenant'];
+  $tail.='<div id="saImpFrame" style="position:fixed;inset:0;border:3px solid #dc2626;pointer-events:none;z-index:2147483646"></div>'
+    .'<div id="saImpBar" style="position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:2147483647;background:#dc2626;color:#fff;'
+    .'font:700 11.5px/1 Arial,sans-serif;padding:4px 6px 5px 12px;border-radius:0 0 9px 9px;display:flex;gap:10px;align-items:center;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25)">'
+    .'<span>'.htmlspecialchars($__t).'</span>'
+    .'<button type="button" id="saImpExit" style="font:700 11px Arial;background:#fff;color:#b91c1c;border:0;border-radius:6px;padding:3px 9px;cursor:pointer">Exit</button></div>'
+    /* After 5 s the bar folds into a thin red tab at the very top edge, so it
+       never sits on the page's own buttons. Mouse over / tap opens it again. */
+    .'<div id="saImpTab" title="'.htmlspecialchars($__t).'" style="display:none;position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:2147483647;background:#dc2626;width:90px;height:8px;border-radius:0 0 7px 7px;cursor:pointer"></div>'
+    .'<script>(function(){var B=document.getElementById("saImpBar"),T=document.getElementById("saImpTab"),k;'
+    .'function fold(){B.style.display="none";T.style.display="block"}function open(){clearTimeout(k);T.style.display="none";B.style.display="flex"}'
+    .'k=setTimeout(fold,5000);T.onmouseenter=open;T.onclick=open;B.onmouseleave=function(){clearTimeout(k);k=setTimeout(fold,1200)}})();</script>'
+    .'<script>(function(){function T(){try{if(document.title.indexOf("[Super Admin]")!==0)document.title="[Super Admin] "+document.title}catch(e){}}'
+    .'T();try{var h=document.querySelector("title");if(h)new MutationObserver(T).observe(h,{childList:true,characterData:true,subtree:true});else new MutationObserver(T).observe(document.head,{childList:true,subtree:true})}catch(e){}setTimeout(T,1500);'
+    .'document.getElementById("saImpExit").onclick=function(){fetch("/api.php?action=sa-login-as-exit",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":window.APP_CSRF||""},body:"{}"})'
+    .'.then(function(r){return r.json()}).catch(function(){return {}}).then(function(j){location.href=(j&&j.redirect)||"/super_admin.html"})}})();</script>';
+}
+
 // AAKHRI closing body tag par inject karo (pehla nahi) — wahi asli document end hai.
 $posB=strripos($html,'</body>');
 if($posB!==false)$html=substr($html,0,$posB).$tail.substr($html,$posB);
@@ -480,4 +502,4 @@ else $html.=$tail;
 header('Cache-Control: no-store, must-revalidate'); // HTML kabhi cache na ho; JS/CSS ?b= se bust hote hain
 echo$html;
 
-// build: V213 build 2026-11-25
+// build: V222 build 2026-12-08

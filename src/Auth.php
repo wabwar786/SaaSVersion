@@ -5,7 +5,37 @@ use PDO;
 
 final class Auth {
     public static function user(): ?array {
+        /* V222 — Super Admin "Login as": ends after 2 hours, or as soon
+           as the Super Admin signs out of the Super Admin panel. */
+        if (!empty($_SESSION['imp']) && !empty($_SESSION['user'])) {
+            if (time() > (int)($_SESSION['imp']['exp'] ?? 0) || empty($_SESSION['platform_user'])) {
+                self::logout();
+                return null;
+            }
+        }
         return $_SESSION['user'] ?? null;
+    }
+
+    /** V222 — Super Admin "Login as": the business user's session, no password. */
+    public static function loginAs(array $u, array $imp): void
+    {
+        unset($_SESSION['user'], $_SESSION['site_id'], $_SESSION['login_tenant_id'], $_SESSION['imp']);
+        $_SESSION['login_tenant_id'] = (string)$u['tenant_id'];
+        try {
+            $q = DB::pdo()->prepare("SELECT slug FROM tenants WHERE id=? LIMIT 1");
+            $q->execute([(string)$u['tenant_id']]);
+            $slug = (string)($q->fetchColumn() ?: '');
+            if ($slug !== '') $_SESSION['login_tenant_slug'] = $slug;
+        } catch (\Throwable $e) {}
+        unset($u['password_hash']);
+        self::startSessionForUser($u);
+        $_SESSION['imp'] = $imp;
+    }
+
+    /** V222 — who is really working, when a Super Admin uses "Login as". */
+    public static function impersonator(): ?array
+    {
+        return !empty($_SESSION['imp']) && !empty($_SESSION['user']) ? $_SESSION['imp'] : null;
     }
 
     /**
@@ -229,7 +259,12 @@ final class Auth {
      */
     public static function logout(): void {
         $slug = (string)($_SESSION['login_tenant_slug'] ?? '');
+        /* V222 — leaving a "Login as" session keeps the Super Admin signed in. */
+        $keepSuper = !empty($_SESSION['imp']) ? ($_SESSION['platform_user'] ?? null) : null;
+        $keepCsrf  = $keepSuper ? ($_SESSION['_csrf'] ?? null) : null;   // Super Admin tab keeps working
         $_SESSION = [];
+        if ($keepSuper) $_SESSION['platform_user'] = $keepSuper;
+        if ($keepCsrf)  $_SESSION['_csrf'] = $keepCsrf;
         self::forgetTenantContext();
         self::forgetModuleCache();
         if (session_status() === PHP_SESSION_ACTIVE) {
@@ -583,4 +618,4 @@ final class Auth {
     }
 }
 
-// build: V195 build 2026-11-17
+// build: V222 build 2026-12-08

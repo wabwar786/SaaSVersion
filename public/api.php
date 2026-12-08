@@ -4212,6 +4212,59 @@ case 'sa-business-renew':needSuper();$d=body();$tid=(string)($d['tenant_id']??''
  /* V149 — guzri hui tareekh par "Renewed till ..." kehna jhoot tha:
     customer block hi rehta. */
  if(substr($exp,0,10) < date('Y-m-d'))fail('That date has already passed — the customer would stay blocked. Choose a future date.');$amount=(float)($d['amount']??0);$p=DB::pdo();$q=$p->prepare("SELECT id FROM tenant_subscriptions WHERE tenant_id=? ORDER BY created_at DESC LIMIT 1");$q->execute([$tid]);$sub=$q->fetchColumn();if($sub){$p->prepare("UPDATE tenant_subscriptions SET expiry_date=?,status='ACTIVE',updated_at=NOW(6) WHERE id=?")->execute([$exp,$sub]);}else{$sub=uuid();$p->prepare("INSERT INTO tenant_subscriptions(id,tenant_id,status,amount,start_date,expiry_date,created_by) VALUES(?,?,'ACTIVE',?,CURDATE(),?,?)")->execute([$sub,$tid,$amount,$exp,Platform::superUser()['id']]);}if($amount>0){$p->prepare("INSERT INTO subscription_payments(id,tenant_id,subscription_id,amount,method,reference,payer_name,note,created_by) VALUES(?,?,?,?,?,?,?,?,?)")->execute([uuid(),$tid,$sub,$amount,strtoupper((string)($d['payment_method']??'CASH')),($d['payment_reference']??null),($d['payer_name']??null),'Renewal',Platform::superUser()['id']]);}$p->prepare("UPDATE tenants SET status='ACTIVE',updated_at=NOW(6) WHERE id=?")->execute([$tid]);ok(['message'=>'Renewed till '.$exp]);
+/* ============================================================
+   V222 — SUPER ADMIN "LOGIN AS".
+   Opens a business as one of its users in a new tab, no password.
+   - Super Admin only; reason required; cloud only.
+   - One-time link, 60 seconds, bound to this browser's session.
+   - The session ends after 2 hours (Auth::user) or on Exit.
+   - Every Login as / Exit goes to admin_audit; everything done in the
+     session is tagged "(via Super Admin ...)" in the activity log.
+   ============================================================ */
+case 'sa-login-as-users':needSuper();
+ $tid=(string)($_GET['tenant_id']??'');if($tid==='')fail('tenant_id is required');
+ $q=DB::pdo()->prepare("SELECT u.id,u.full_name,u.email,u.username,COALESCE(u.is_tenant_admin,0) is_admin,
+     (SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id LIMIT 1) role_name
+     FROM users u WHERE u.tenant_id=? AND u.status='ACTIVE' AND u.deleted_at IS NULL
+     ORDER BY COALESCE(u.is_tenant_admin,0) DESC,u.created_at");
+ $q->execute([$tid]);
+ ok(['users'=>array_map(fn($r)=>['id'=>$r['id'],'name'=>(string)$r['full_name'],
+     'login'=>(string)($r['email']?:$r['username']),'is_admin'=>(bool)$r['is_admin'],
+     'role'=>(string)($r['role_name']?:((int)$r['is_admin']?'Owner / Admin':''))],$q->fetchAll())]);
+case 'sa-login-as':needSuper();$d=body();
+ if(cfg('app.role')!=='cloud')fail('Login as works on the cloud only.',403);
+ $tid=(string)($d['tenant_id']??'');$uid=(string)($d['user_id']??'');$why=trim((string)($d['reason']??''));
+ if($tid===''||$uid==='')fail('Choose a user.',422);
+ if(mb_strlen($why)<3)fail('Write the reason (for example: Support - printer setting).',422);
+ $q=DB::pdo()->prepare("SELECT u.id FROM users u WHERE u.id=? AND u.tenant_id=? AND u.status='ACTIVE' AND u.deleted_at IS NULL");
+ $q->execute([$uid,$tid]);if(!$q->fetchColumn())fail('This user is not active in this business.',404);
+ $tok=bin2hex(random_bytes(24));
+ $_SESSION['sa_login_as']=['t'=>$tok,'uid'=>$uid,'tid'=>$tid,'why'=>mb_substr($why,0,200),'exp'=>time()+60];
+ ok(['url'=>'/api.php?action=sa-login-as-open&t='.$tok]);
+case 'sa-login-as-open':
+ $__page=function(string $m,int $c){http_response_code($c);header('Content-Type: text/html; charset=utf-8');
+   echo '<!doctype html><meta charset="utf-8"><title>Login as</title><body style="font:15px Arial;padding:40px;color:#1d2b26"><h3 style="color:#b91c1c">Login as did not open</h3><p>'
+     .htmlspecialchars($m).'</p><p><a href="/super_admin.html">Back to Super Admin</a></p>';exit;};
+ $su=Platform::superUser();if(!$su)$__page('Sign in to the Super Admin panel first.',401);
+ $L=$_SESSION['sa_login_as']??null;unset($_SESSION['sa_login_as']);
+ $t=(string)($_GET['t']??'');
+ if(!$L||$t===''||!hash_equals((string)$L['t'],$t))$__page('This link is not valid. Use the Login as button again.',403);
+ if(time()>(int)$L['exp'])$__page('This link has expired (60 seconds). Use the Login as button again.',403);
+ $q=DB::pdo()->prepare("SELECT u.* FROM users u WHERE u.id=? AND u.tenant_id=? AND u.status='ACTIVE' AND u.deleted_at IS NULL");
+ $q->execute([$L['uid'],$L['tid']]);$u=$q->fetch();if(!$u)$__page('This user is no longer active.',404);
+ $tn=DB::pdo()->prepare("SELECT name FROM tenants WHERE id=?");$tn->execute([$L['tid']]);$tname=(string)($tn->fetchColumn()?:'');
+ $by=(string)($su['email']??'super');
+ Auth::loginAs($u,['by'=>$by,'why'=>$L['why'],'at'=>time(),'exp'=>time()+7200,
+   'user'=>(string)$u['full_name'],'tenant'=>$tname]);
+ \Aio\Services\AdminData::audit($by,$L['tid'],'LOGIN_AS',$tname.' as '.$u['full_name'].' ('.($u['email']?:$u['username']).') - reason: '.$L['why']);
+ Audit::log('LOGIN','auth',['label'=>'Login as by Super Admin '.$by.' - '.$L['why']]);
+ header('Cache-Control: no-store');header('Location: /index.html');exit;
+case 'sa-login-as-exit':
+ $im=Auth::impersonator();if(!$im)ok(['redirect'=>'/super_admin.html']);
+ \Aio\Services\AdminData::audit((string)$im['by'],tenant_id(),'LOGIN_AS_EXIT',$im['tenant'].' as '.$im['user'].' - '.round((time()-(int)$im['at'])/60).' min');
+ Audit::log('LOGOUT','auth',['label'=>'Exit Login as']);
+ Auth::logout();
+ ok(['redirect'=>'/super_admin.html']);
 case 'sa-business-reset-admin':needSuper();$d=body();$tid=(string)($d['tenant_id']??'');if($tid==='')fail('tenant_id is required');$p=DB::pdo();$q=$p->prepare("SELECT id,email FROM users WHERE tenant_id=? AND is_tenant_admin=1 AND deleted_at IS NULL ORDER BY created_at LIMIT 1");$q->execute([$tid]);$u=$q->fetch();if(!$u)fail('No admin user found for this business.');$np=substr(str_shuffle('ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#%'),0,10);$p->prepare("UPDATE users SET password_hash=?,password_algo='BCRYPT',status='ACTIVE',row_version=row_version+1,updated_at=NOW(6) WHERE id=?")->execute([password_hash($np,PASSWORD_DEFAULT),$u['id']]);ok(['admin_email'=>$u['email'],'admin_password'=>$np]);
 case 'sa-business-detail':needSuper();$tid=(string)($_GET['tenant_id']??'');if($tid==='')fail('tenant_id is required');$p=DB::pdo();$t=$p->prepare("SELECT id,name,slug,industry_code,status,owner_email,sync_token,created_at FROM tenants WHERE id=?");$t->execute([$tid]);$ten=$t->fetch();if(!$ten)fail('Business not found',404);$subs=$p->prepare("SELECT s.status,s.amount,s.start_date,s.expiry_date,s.created_at,COALESCE(pl.name,'—') plan FROM tenant_subscriptions s LEFT JOIN subscription_plans pl ON pl.id=s.plan_id WHERE s.tenant_id=? ORDER BY s.created_at DESC");$subs->execute([$tid]);$pays=$p->prepare("SELECT amount,method,reference,payer_name,note,paid_at FROM subscription_payments WHERE tenant_id=? ORDER BY paid_at DESC LIMIT 50");$pays->execute([$tid]);$uq=$p->prepare("SELECT COUNT(*) FROM users WHERE tenant_id=? AND deleted_at IS NULL");$uq->execute([$tid]);$sq=$p->prepare("SELECT COUNT(*) FROM sites WHERE tenant_id=? AND deleted_at IS NULL");$sq->execute([$tid]);$base=rtrim((string)cfg('app.base_url'),'/');$ten['client_link']=$base.'/login.html?b='.$ten['slug'];ok(['business'=>$ten,'subscriptions'=>$subs->fetchAll(),'payments'=>$pays->fetchAll(),'users'=>(int)$uq->fetchColumn(),'branches'=>(int)$sq->fetchColumn()]);
 case 'sa-diagnostics':needSuper();$p=DB::pdo();$need=['tenants','organizations','sites','users','platform_users','platform_modules','subscription_plans','tenant_subscriptions','subscription_payments','orders','order_items','payments','payment_methods','customers','suppliers','menu_items','menu_categories','inventory_items','stock_balances','kitchen_tickets','cashier_shifts','expenses','ui_records','sync_state'];$missing=[];foreach($need as $t){$q=$p->prepare("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?");$q->execute([$t]);if(!(int)$q->fetchColumn())$missing[]=$t;}$cols=[];foreach([['tenants','slug'],['tenants','industry_code'],['tenants','sync_token'],['tenants','owner_email'],['suppliers','city'],['suppliers','category']] as $c){$q=$p->prepare("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?");$q->execute($c);if(!(int)$q->fetchColumn())$cols[]=implode('.',$c);}ok(['db'=>cfg('db.database'),'php'=>PHP_VERSION,'role'=>cfg('app.role'),'missing_tables'=>$missing,'missing_columns'=>$cols,'healthy'=>!$missing&&!$cols]);
@@ -4796,4 +4849,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V221 build 2026-12-03
+// build: V222 build 2026-12-08

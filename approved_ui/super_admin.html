@@ -995,6 +995,8 @@ async function loadBiz(){
       /* V152 — pehle is ka naam "Renew" tha, is liye koi bande ko
                yeh nahi soojhta tha ke RATE bhi yahin set hota hai. */
       +'<button class="btn sm" onclick="bizRenew(\'' + b.id + '\')">Billing</button>'
+      /* V222 — open this business as one of its users, new tab, no password. */
+      +'<button class="btn sm" data-loginas="' + b.id + '" onclick="bizLoginAs(\'' + b.id + '\')">Login as</button>'
       +'<button class="btn sm" onclick="bizResetAdmin(\'' + b.id + '\')">Reset pass</button>'
       +'<button class="btn sm" onclick="bizBrand(\'' + b.id + '\')">Branding</button>'
       +'<button class="btn sm" onclick="bizFeatures(\'' + b.id + '\')">Features</button>'
@@ -2024,6 +2026,30 @@ async function bizRenew(id){
   };
 }
 
+/* V222 — Login as: choose a user + reason, opens the business in a new tab. */
+async function bizLoginAs(id){
+  var r=await api('sa-login-as-users&tenant_id='+encodeURIComponent(id));
+  if(!r.ok){toast(r.message||'Could not load users');return}
+  if(!(r.users||[]).length){toast('This business has no active user');return}
+  var opts=r.users.map(function(u,i){return '<option value="'+esc(u.id)+'"'+(i===0?' selected':'')+'>'
+    +esc(u.name)+' — '+esc(u.login)+(u.role?' ('+esc(u.role)+')':'')+'</option>'}).join('');
+  var ov=sModal('<div class="mh"><h3>Login as</h3><p>Opens this business in a new tab as the user you choose. No password is needed.</p></div>'
+    +'<div class="mb"><label class="field"><span>User</span><select id="laUser">'+opts+'</select></label>'
+    +'<label class="field"><span>Reason (saved in the audit log)</span><input id="laWhy" maxlength="200" placeholder="Support - printer setting"></label>'
+    +'<p class="lead" style="margin:6px 0 0">The session ends after 2 hours, or when you press Exit on the red bar.</p></div>'
+    +'<div class="mf"><button class="btn" data-x>Cancel</button><button class="btn primary" id="laGo">Open in new tab</button></div>');
+  setTimeout(function(){var w=ov.querySelector('#laWhy');if(w)w.focus()},50);
+  ov.querySelector('#laGo').onclick=async function(){
+    var why=ov.querySelector('#laWhy').value.trim();
+    if(why.length<3){toast('Write the reason');ov.querySelector('#laWhy').focus();return}
+    var tab=window.open('about:blank','_blank');
+    var j=await api('sa-login-as',{tenant_id:id,user_id:ov.querySelector('#laUser').value,reason:why});
+    if(!j.ok){if(tab)tab.close();toast(j.message||'Could not open');return}
+    if(tab){tab.location.href=j.url}else{location.href=j.url}
+    ov.remove();toast('Opened in a new tab');
+  };
+}
+
 async function bizResetAdmin(id){
   if(!confirm('Reset the business admin password? The old password will stop working.'))return;
   const r=await api('sa-business-reset-admin',{tenant_id:id});
@@ -2706,4 +2732,4 @@ function showCreated(b){
 </body>
 </html>
 
-<!-- build: V217 build 2026-11-29 -->
+<!-- build: V222 build 2026-12-08 -->
