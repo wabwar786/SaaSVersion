@@ -1,6 +1,7 @@
 {
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
+    {"build": "V224 build 2026-12-08", "for": ["RESTAURANT", "RETAIL"], "note": "Super Admin: new Licence & billing popup (one amount; open invoice shown first with Update to the current rate; renew + payment in one step). Payment accounts (bank, Easypaisa, JazzCash with titles) shown on invoices. New invoice and paid receipt design; WhatsApp invoice text in English."},
     {"build": "V223 build 2026-12-08", "for": ["RESTAURANT", "RETAIL"], "note": "Super Admin: new All Businesses screen. Search + status / type filters, businesses that need attention first, one line per business; click one to see its details (plan, unpaid, licence, last sale) and every action in groups on the right."},
     {"build": "V222 build 2026-12-08", "for": ["RESTAURANT", "RETAIL"], "note": "Super Admin: Login as. Businesses list -> Login as -> choose a user + reason -> the business opens in a new tab without a password. Red bar with Exit; ends after 2 hours; every Login as is in the audit log. Cloud only."},
     {"build": "V221 build 2026-12-03", "for": ["RESTAURANT"], "note": "Sale point audit fixes: F-keys and Esc work right after a print; menu photos are resized and sent as cached links (fast POS load); top bar and key bar fit 1024 / 1366 screens; all POS / QR / server messages in English."},

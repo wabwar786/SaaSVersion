@@ -77,7 +77,7 @@ final class InvoiceService
         $amount = round($amount, 2);
         if ($amount <= 0) {
             throw new \RuntimeException(
-                'Is business ka monthly rate set nahi hai. Licence control -> Billing rate mein daal dein.');
+                'This business has no rate yet. Set it in Licence & billing -> Billing settings.');
         }
 
         $tax     = self::taxPct();
@@ -330,18 +330,18 @@ final class InvoiceService
         $v = Licence::VENDOR;
         $money = 'PKR '.\number_format((float)$inv['total'], 0);
         if ($paid) {
-            return $inv['business_name']." — shukriya!\n"
-                 . "Payment mil gayi. Invoice ".$inv['invoice_no']." ab PAID hai.\n"
-                 . "Raqam: ".$money."\n"
-                 . "Software ".$inv['period_to']." tak chalu hai.\n\n"
+            return $inv['business_name']." — thank you!\n"
+                 . "Payment received. Invoice ".$inv['invoice_no']." is now PAID.\n"
+                 . "Amount: ".$money."\n"
+                 . "Your software licence runs until ".$inv['period_to'].".\n\n"
                  . self::link($inv)."\n\n".$v['company'];
         }
         return $inv['business_name']." — software renewal\n"
              . "Invoice: ".$inv['invoice_no']."\n"
-             . "Period: ".$inv['period_from']." se ".$inv['period_to']."\n"
-             . "Raqam: ".$money."\n"
+             . "Period: ".$inv['period_from']." to ".$inv['period_to']."\n"
+             . "Amount: ".$money."\n"
              . ($inv['due_on'] ? ("Due: ".$inv['due_on']."\n") : '')
-             . "\nTafseel aur bank ki maloomat:\n".self::link($inv)
+             . "\nDetails and how to pay:\n".self::link($inv)
              . "\n\n".$v['company']." — ".$v['phone'];
     }
 
@@ -400,6 +400,41 @@ final class InvoiceService
     }
 
     /* ==================== andaroon ==================== */
+
+    /**
+     * V224 — "Renew licence" in the Licence & billing popup.
+     * ONE invoice per renewal: the open (unpaid) invoice is reused and set
+     * to this period and amount; with none open a new one is made.
+     * $end = the new licence end (YYYY-MM-DD). Returns the invoice.
+     */
+    public static function forRenewal(string $tid, int $months, float $amount, string $end, ?string $byUser = null): array
+    {
+        $p = DB::pdo();
+        $months = max(1, min(36, $months));
+        if ($amount <= 0) throw new \RuntimeException('Enter the amount for this period.');
+        $tax = self::taxPct(); $taxAmt = round($amount * $tax / 100, 2); $total = round($amount + $taxAmt, 2);
+        $open = $p->prepare("SELECT id FROM invoices WHERE tenant_id=? AND status='UNPAID' ORDER BY created_at DESC LIMIT 1");
+        $open->execute([$tid]);
+        if ($id = $open->fetchColumn()) {
+            $p->prepare("UPDATE invoices SET months=?, amount=?, tax_pct=?, tax_amount=?, total=?, period_to=?,
+                                period_from=LEAST(period_from, ?), updated_at=NOW(6) WHERE id=?")
+              ->execute([$months, round($amount, 2), $tax, $taxAmt, $total, $end, $end, $id]);
+            Audit::log('INVOICE_RENEWAL', 'billing', ['id' => $id, 'new' => 'PKR '.$total.' / '.$end]);
+            return self::get((string)$id);
+        }
+        $from = self::nextPeriodStart($p, $tid);
+        $ex = $p->prepare("SELECT id, status, invoice_no FROM invoices WHERE tenant_id=? AND period_from=? AND status<>'CANCELLED' LIMIT 1");
+        $ex->execute([$tid, $from]);
+        if ($old = $ex->fetch(PDO::FETCH_ASSOC)) {
+            throw new \RuntimeException('Invoice '.$old['invoice_no'].' already covers this period ('.strtolower($old['status']).').');
+        }
+        $inv = self::create(['tenant_id' => $tid, 'months' => $months, 'amount' => $amount, 'period_from' => $from], $byUser);
+        if ((string)$inv['period_to'] !== $end) {
+            $p->prepare("UPDATE invoices SET period_to=? WHERE id=?")->execute([$end, $inv['id']]);
+            $inv = self::get((string)$inv['id']);
+        }
+        return $inv;
+    }
 
     private static function shape(array $r): array
     {
@@ -482,4 +517,4 @@ final class InvoiceService
     }
 }
 
-// build: V151 build 2026-10-12
+// build: V224 build 2026-12-08

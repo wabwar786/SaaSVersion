@@ -201,6 +201,18 @@ function pos_bill_guard(array $d):string{
   }
   return pos_bill_no((int)\Aio\Services\PageData::nextBill());
 }
+/* V224 — licence renewal dates. The new period starts the day after the
+   current licence ends (or today, if it already ended). */
+function licRenewFrom(PDO $p,string $tid):string{
+  $q=$p->prepare("SELECT expiry_date FROM tenant_subscriptions WHERE tenant_id=? ORDER BY created_at DESC LIMIT 1");$q->execute([$tid]);
+  $cur=substr((string)($q->fetchColumn()?:''),0,10);$today=date('Y-m-d');
+  return ($cur!==''&&$cur>=$today)?date('Y-m-d',strtotime($cur.' +1 day')):$today;
+}
+function licEnd(string $from,int $months):string{
+  $d=new DateTime($from);$day=(int)$d->format('j');$d->modify('+'.$months.' month');
+  if((int)$d->format('j')<$day)$d->modify('last day of previous month');
+  $d->modify('-1 day');return $d->format('Y-m-d');
+}
 function needLogin(){if(!Auth::user())fail('Login required',401);}function needSuper(){if(!Platform::superUser())fail('Super admin login required',401);}
 /* Retail endpoints sirf RETAIL business ke liye. Restaurant tenant se
    aane wali request yahin ruk jati hai, chahe URL haath se likha ho. */
@@ -591,7 +603,7 @@ case 'sa-billing-save':needSuper();$d=body();
     V153: `logo_url` aur `vendor_address` nayi — invoice ke header par.
     `ntn` nikal diya: invoice par ab NTN nahi chhapta. */
  $n=0;
- foreach(['bank_name','account_title','account_number','iban','easypaisa','jazzcash',
+ foreach(['bank_name','account_title','account_number','iban','easypaisa','jazzcash','easypaisa_title','jazzcash_title',
           'monthly_price','yearly_price','tax_pct','invoice_note',
           'logo_url','vendor_address','wa_api_url','wa_api_key'] as $k){
    if(!array_key_exists($k,$d))continue;
@@ -722,6 +734,12 @@ case 'invoice-public':
  $inv=\Aio\Services\InvoiceService::byToken((string)($_GET['t']??''));
  if(!$inv)fail('This invoice link is not valid.',404);
  $b=\Aio\Services\PlatformSetting::all('billing');
+ /* V224 — who it is billed to, and who paid (receipt). */
+ try{$cq=DB::pdo()->prepare("SELECT owner_email,contact_phone FROM tenants WHERE id=?");$cq->execute([$inv['tenant_id']]);
+   $c=$cq->fetch(PDO::FETCH_ASSOC)?:[];$inv['to_email']=(string)($c['owner_email']??'');$inv['to_phone']=(string)($c['contact_phone']??'');}catch(Throwable $e){}
+ if(!empty($inv['payment_id'])){try{$pq=DB::pdo()->prepare("SELECT payer_name FROM subscription_payments WHERE id=?");$pq->execute([$inv['payment_id']]);
+   $inv['payer_name']=(string)($pq->fetchColumn()?:'');}catch(Throwable $e){}}
+ unset($inv['created_by'],$inv['payment_id']);
  ok(['invoice'=>$inv,'vendor'=>\Aio\Services\Licence::VENDOR,'billing'=>$b]);
 
 /* Customer apne invoices khud dekh sake — Activate screen par. */
@@ -4215,6 +4233,75 @@ case 'sa-licence-set':needSuper();$d=body();
  ok(['message'=>$ten['name'].': '.($status==='SUSPENDED'?'suspended':'active').' till '.$exp,
      'licence'=>Licence::fromDb($tid)]);
 
+/* ============================================================
+   V224 — LICENCE & BILLING popup (one screen, one amount).
+   sa-licence-popup: everything the popup shows, in one call.
+   sa-licence-renew: renew + ONE invoice (+ payment) in one step.
+   ============================================================ */
+case 'sa-licence-popup':needSuper();
+ $tid=(string)($_GET['tenant_id']??'');if($tid==='')fail('tenant_id is required');
+ $p=DB::pdo();
+ $q=$p->prepare("SELECT name,status,billing_amount,billing_cycle,billing_note,contact_phone FROM tenants WHERE id=? AND deleted_at IS NULL LIMIT 1");
+ $q->execute([$tid]);$t=$q->fetch(PDO::FETCH_ASSOC);if(!$t)fail('Business not found',404);
+ $rate=(float)$t['billing_amount'];$cyc=strtoupper((string)$t['billing_cycle'])==='YEARLY'?'YEARLY':'MONTHLY';
+ $perMonth=$cyc==='YEARLY'?$rate/12:$rate;
+ $from=licRenewFrom($p,$tid);
+ $opts=[];foreach([1,3,6,12] as $m){$opts[]=['months'=>$m,'end'=>licEnd($from,$m),'amount'=>round($perMonth*$m,2)];}
+ $oq=$p->prepare("SELECT id FROM invoices WHERE tenant_id=? AND status='UNPAID' ORDER BY created_at DESC LIMIT 1");
+ $oq->execute([$tid]);$open=null;
+ if($oid=$oq->fetchColumn()){
+   $open=\Aio\Services\InvoiceService::get((string)$oid);
+   $open['link']=\Aio\Services\InvoiceService::link($open);
+   $open['expected']=round($perMonth*max(1,(int)$open['months']),2);
+   $open['old_rate']=$open['expected']>0&&abs($open['expected']-(float)$open['amount'])>=0.5;
+ }
+ ok(['licence'=>Licence::fromDb($tid),'business'=>(string)$t['name'],'status'=>(string)$t['status'],
+     'rate'=>['amount'=>$rate,'cycle'=>$cyc,'note'=>(string)($t['billing_note']??''),'phone'=>(string)($t['contact_phone']??'')],
+     'renew_from'=>$from,'options'=>$opts,'open_invoice'=>$open,'tax_pct'=>\Aio\Services\InvoiceService::taxPct()]);
+
+case 'sa-licence-renew':needSuper();$d=body();
+ $tid=(string)($d['tenant_id']??'');if($tid==='')fail('tenant_id is required');
+ $p=DB::pdo();
+ $q=$p->prepare("SELECT name,billing_amount,billing_cycle FROM tenants WHERE id=? AND deleted_at IS NULL LIMIT 1");
+ $q->execute([$tid]);$t=$q->fetch(PDO::FETCH_ASSOC);if(!$t)fail('Business not found',404);
+ $rate=(float)$t['billing_amount'];$perMonth=strtoupper((string)$t['billing_cycle'])==='YEARLY'?$rate/12:$rate;
+ $from=licRenewFrom($p,$tid);
+ $months=(int)($d['months']??0);$exact=trim((string)($d['end_date']??''));
+ if($months>0){$end=licEnd($from,$months);}
+ else{
+   if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$exact))fail('Choose a period, or enter the new end date.',422);
+   if($exact<$from)fail('The new end date must be after '.$from.'.',422);
+   $end=$exact;$months=max(1,(int)round((strtotime($end)-strtotime($from))/86400/30.44));
+ }
+ /* The amount comes from the rate. Only when there is no rate, or an exact
+    date is used, is it typed in the popup. */
+ $amount=($months>0&&$exact===''&&$perMonth>0)?round($perMonth*$months,2):(float)($d['amount']??0);
+ if($amount<=0)fail('Enter the amount for this period (or set the rate in Billing settings).',422);
+ $paid=!empty($d['paid']);
+ $su=Platform::superUser();
+ try{
+   $p->beginTransaction();
+   $inv=\Aio\Services\InvoiceService::forRenewal($tid,$months,$amount,$end,$su['id']??null);
+   $sq=$p->prepare("SELECT id FROM tenant_subscriptions WHERE tenant_id=? ORDER BY created_at DESC LIMIT 1");
+   $sq->execute([$tid]);$sub=$sq->fetchColumn();
+   if($sub){$p->prepare("UPDATE tenant_subscriptions SET expiry_date=?,status='ACTIVE',updated_at=NOW(6) WHERE id=?")->execute([$end,$sub]);}
+   else{$p->prepare("INSERT INTO tenant_subscriptions(id,tenant_id,status,amount,start_date,expiry_date,created_by) VALUES(?,?,'ACTIVE',?,CURDATE(),?,?)")
+          ->execute([uuid(),$tid,$inv['total'],$end,$su['id']??null]);}
+   $p->prepare("UPDATE tenants SET status='ACTIVE',updated_at=NOW(6) WHERE id=?")->execute([$tid]);
+   if($paid){
+     $inv=\Aio\Services\InvoiceService::markPaid((string)$inv['id'],['method'=>(string)($d['method']??'CASH'),
+       'reference'=>(string)($d['reference']??''),'payer_name'=>(string)($d['payer_name']??'')],$su['id']??null);
+   }
+   $p->commit();
+ }catch(Throwable $e){if($p->inTransaction())$p->rollBack();fail($e->getMessage());}
+ \Aio\Services\AdminData::audit((string)($su['email']??'super'),$tid,'LICENCE_RENEW',
+   $t['name'].' till '.$end.' / '.$inv['invoice_no'].' PKR '.$inv['total'].($paid?' PAID '.strtoupper((string)($d['method']??'CASH')):' UNPAID'));
+ $ph=\Aio\Services\InvoiceService::contactPhone($tid);$sent=false;
+ if($ph!==''){$sent=\Aio\Services\InvoiceService::sendWhatsApp($inv,$ph,$paid);}
+ ok(['invoice'=>$inv,'end'=>$end,'paid'=>$paid,'link'=>\Aio\Services\InvoiceService::link($inv),
+     'phone'=>$ph,'sent'=>$sent,'wa'=>$ph!==''?\Aio\Services\InvoiceService::waLink($inv,$ph,$paid):'',
+     'message'=>$t['name'].': licence till '.$end.' · '.$inv['invoice_no'].($paid?' paid':' sent for payment')]);
+
 case 'sa-licence-get':needSuper();
  $tid=(string)($_GET['tenant_id']??'');if($tid==='')fail('tenant_id is required');
  ok(['licence'=>Licence::fromDb($tid)]);
@@ -4860,4 +4947,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V223 build 2026-12-08
+// build: V224 build 2026-12-08

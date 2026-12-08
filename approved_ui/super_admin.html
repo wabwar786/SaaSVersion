@@ -377,6 +377,47 @@ pre.out{background:var(--surface-2);border:1px solid var(--line);border-radius:v
 .bz-danger{color:#a81c0c!important;border-color:#f4c9c1!important}
 .bz-empty{padding:28px;color:#6b645e;font-size:13px;text-align:center}
 @media(max-width:1000px){.bz-panel{max-width:none;position:static}}
+
+/* V224 — Licence & billing popup */
+.modal-box.lb-box{max-width:780px}
+.lb-box [hidden]{display:none!important}
+.lb-top{display:flex;gap:14px;align-items:flex-start;padding:20px 24px 16px;border-bottom:1px solid #efebe6}
+.lb-top .bz-av{width:46px;height:46px;border-radius:12px;font-size:16px}
+.lb-top h3{margin:2px 0 0;font:800 20px var(--display,Archivo,sans-serif)}
+.lb-k{font-size:11.5px;font-weight:700;color:#6b645e;text-transform:uppercase;letter-spacing:.06em}.lb-k.red{color:#a81c0c}
+.lb-meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;font-size:13px;color:#413c38}.lb-sep{color:#a8a29c}
+.lb-meta .bz-st{min-width:0;padding:3px 9px}
+.lb-x{width:36px;height:36px;border:1px solid #e7e3dd;background:#fff;border-radius:9px;font-size:18px;color:#6b645e;cursor:pointer;flex:none}
+.lb-body{padding:18px 24px;display:flex;flex-direction:column;gap:18px}
+.lb-inv{border:1px solid #f4c9c1;background:#fdf6f4;border-radius:14px;padding:14px 16px}
+.lb-invrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.lb-invt{margin-top:4px;font-size:13.5px}.lb-big{font:800 23px var(--display,Archivo,sans-serif)}
+.lb-warn{margin-top:10px;font-size:13px;color:#7a3b12;background:#fff4e0;border-radius:9px;padding:8px 12px}
+.lb-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.lb-btns .btn{height:36px;text-decoration:none}
+.lb-h{margin:0 0 10px;font:800 14.5px var(--display,Archivo,sans-serif);text-transform:none;letter-spacing:0;color:var(--ink,#1b1917)}
+.lb-chips{display:flex;flex-wrap:wrap;gap:8px}
+.lb-chip{height:38px;padding:0 15px;border-radius:10px;font:600 13px inherit;border:1px solid #d8d2ca;background:#fff;color:#1b1917;cursor:pointer}
+.lb-chip.on{background:#1b1917;border-color:#1b1917;color:#fff}
+.lb-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.lb-sum>div{background:#faf9f7;border:1px solid #efebe6;border-radius:11px;padding:10px 14px}
+.lb-sum i{display:block;font-style:normal;font-size:11px;font-weight:600;color:#6b645e;text-transform:uppercase;letter-spacing:.05em}
+.lb-sum b{display:block;font-size:15px;margin-top:3px}
+.lb-sum .dark{background:#1b1917;border-color:#1b1917;color:#fff}.lb-sum .dark i,.lb-sum .dark small{color:#cfc9c2}
+.lb-sum .dark b{font:800 18px var(--display,Archivo,sans-serif)}.lb-sum small{font-size:11.5px}
+.lb-date,.lb-amt{display:block;margin-top:10px}
+.lb-date label,.lb-amt,.lb-two label{display:block;font-size:12.5px;font-weight:600;color:#413c38}
+.lb-date input,.lb-amt input,.lb-two input,.lb-two select{display:block;width:100%;box-sizing:border-box;margin-top:5px;height:40px;border:1px solid #d8d2ca;border-radius:9px;padding:0 12px;font-size:13.5px;background:#fff}
+.lb-pay{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.lb-opt{text-align:left;padding:11px 14px;border-radius:11px;border:2px solid #e7e3dd;background:#fff;cursor:pointer;font:inherit;color:inherit}
+.lb-opt.on{border-color:var(--brand,#e0301a)}.lb-opt b{display:block;font-size:14px}.lb-opt span{display:block;font-size:12.5px;color:#6b645e;margin-top:2px}
+#lbPaidBox .lb-chips{margin-top:12px}.lb-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.lb-more{border:1px solid #e7e3dd;border-radius:12px;overflow:hidden}
+.lb-more>div{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:11px 16px;border-top:1px solid #efebe6}
+.lb-more>div:first-child{border-top:0}.lb-more b{font-size:13.5px}.lb-more span span,.lb-more div>div>span{display:block;font-size:12.5px;color:#6b645e}
+.lb-more select{height:32px;border:1px solid #d8d2ca;border-radius:8px;padding:0 6px;font-size:12.5px;background:#fff}
+.lb-foot{display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:14px 24px;border-top:1px solid #efebe6;background:#faf9f7;position:sticky;bottom:0}
+.lb-foot span{flex:1;font-size:12.5px;color:#6b645e}
+@media(max-width:640px){.lb-sum,.lb-pay,.lb-two{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -548,7 +589,7 @@ pre.out{background:var(--surface-2);border:1px solid var(--line);border-radius:v
               <option value="REJECTED">Rejected</option>
             </select>
             <button class="btn ghost" id="actRefresh">Refresh</button>
-            <button class="btn ghost" id="billBtn">Payment details</button>
+            <button class="btn ghost" id="billBtn">Payment accounts</button>
           </div>
         </div>
         <div id="actList" class="muted" style="padding:14px">Loading...</div>
@@ -1889,238 +1930,142 @@ function showKey(kr, business){
                              setTimeout(function(){b.textContent='Copy key'},1400); };
 }
 
+/* ============================================================
+   V224 — LICENCE & BILLING (one screen, one amount).
+   - The open (unpaid) invoice is shown first; if it was made at an
+     old rate it says so, with "Update to PKR <rate>".
+   - Renew: pick a period; the new end date and the amount come from
+     the server (rate x months). The amount is typed only when there is
+     no rate or an exact date is used.
+   - Payment: "Paid now" (method + reference, no amount again) or
+     "Not paid yet" (invoice goes on WhatsApp).
+   ============================================================ */
+var LB_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function lbDate(iso){var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||''));return m?(Number(m[3])+' '+LB_MON[+m[2]-1]+' '+m[1]):(iso||'—')}
+function lbMoney(n){return 'PKR '+Number(n||0).toLocaleString('en-US',{maximumFractionDigits:0})}
 async function bizRenew(id){
-  const cur=await api('sa-licence-get&tenant_id='+encodeURIComponent(id));
-  const L=(cur&&cur.licence)||{};
-  const days=(L.days_left===null||L.days_left===undefined)?'—':L.days_left;
-  const pill=L.expired?'<span class="tag red">Expired</span>'
-            :(L.warn?'<span class="tag amber">Expiring soon</span>':'<span class="tag green">Active</span>');
-
-  /* super_admin ka apna modal helper (sModal / .modal-ov) use karo —
-     `.modal` yahan define hi nahi hai, dialog nazar hi nahi aata. */
-  const ov=sModal('<h3 style="margin:0 0 4px">Licence control</h3>'
-    +'<p class="lead" style="margin:0 0 14px">'+esc(L.business||'')+'</p>'
-
-    /* ---- halat ek nazar mein ---- */
-    +'<div class="lc-head">'
-      +'<div><span>Status</span>'+pill+'</div>'
-      +'<div><span>Expiry</span><b>'+esc(L.expiry_date||'not set')+'</b></div>'
-      +'<div><span>Days left</span><b class="'+(L.expired?'bad':(L.warn?'warn':''))+'">'+days+'</b></div>'
-    +'</div>'
-
-    /* ---- V151: har business ka apna rate ----
-       Pehle mahana raqam kahin likhi hi nahi jati thi: `subscription_
-       plans` kabhi istemal nahi hoti thi, `monthly_price` ek global
-       number tha jo sirf customer ki screen par LIKHA jata, aur
-       `tenant_subscriptions.amount` sirf tab bharta jab renew karte
-       waqt raqam type ho. Ab rate yahan hai, aur invoice isi se banta. */
-    +'<div class="lc-sec"><h4>Billing rate <i>invoice isi se banta hai</i></h4>'
-      +'<div class="grid">'
-        +'<div><label>Amount (PKR)</label><input id="brAmt" type="number" min="0" step="1"></div>'
-        +'<div><label>Cycle</label><select id="brCycle">'
-          +'<option value="MONTHLY">Per month</option>'
-          +'<option value="YEARLY">Per year</option></select></div>'
-        +'<div><label>WhatsApp number <span class="hint">&middot; invoice yahan jayega</span></label>'
-          +'<input id="brPhone" placeholder="0300 1234567"></div>'
-        +'<div><label>Note</label><input id="brNote" placeholder="e.g. 2 counters"></div>'
-      +'</div>'
-      +'<div class="row" style="gap:8px;margin-top:11px;flex-wrap:wrap">'
-        +'<button class="btn primary" id="brSave">Save rate</button>'
-        +'<button class="btn" id="brInv">Create invoice</button>'
-        +'<span class="muted" id="brMsg" style="font-size:12px"></span></div>'
-    +'</div>'
-
-    /* ---- nayi expiry ---- */
-    +'<div class="lc-sec"><h4>New expiry</h4>'
-      +'<div class="lc-chips">'
-        +'<button type="button" class="lc-chip" data-add="1">+ 1 month</button>'
-        +'<button type="button" class="lc-chip" data-add="3">+ 3 months</button>'
-        +'<button type="button" class="lc-chip" data-add="6">+ 6 months</button>'
-        +'<button type="button" class="lc-chip" data-add="12">+ 1 year</button>'
-      +'</div>'
-      +'<div class="grid">'
-        +'<div><label>Or an exact date</label>'
-          +'<input id="lcDate" type="date" value="'+esc(L.expiry_date||'')+'"></div>'
-        +'<div><label>Account status</label><select id="lcStatus">'
-          +'<option value="ACTIVE">Active</option>'
-          +'<option value="SUSPENDED">Suspended &mdash; sign-in blocked</option></select></div>'
-      +'</div>'
-      +'<div class="lc-prev" id="lcPrev"></div>'
-    +'</div>'
-
-    /* ---- payment ka record ----
-       Transaction ID ka khana pehle THA HI NAHI, halanke
-       `subscription_payments.reference` pehle din se mojood hai. Yani
-       customer ne jo reference bheja wo kahin mehfooz hi nahi hota tha. */
-    +'<div class="lc-sec"><h4>Payment <i>optional &mdash; receipt ke liye</i></h4>'
-      +'<div class="grid">'
-        +'<div><label>Amount (PKR)</label><input id="lcAmt" type="number" min="0" step="1" placeholder="0"></div>'
-        +'<div><label>How they paid</label><select id="lcMethod">'
-          +'<option value="CASH">Cash</option><option value="BANK">Bank transfer</option>'
-          +'<option value="EASYPAISA">Easypaisa</option><option value="JAZZCASH">JazzCash</option>'
-          +'<option value="OTHER">Other</option></select></div>'
-        +'<div><label>Transaction ID / reference</label><input id="lcRef" placeholder="e.g. 8842193017"></div>'
-        +'<div><label>Paid by</label><input id="lcPayer" placeholder="Name on the receipt"></div>'
-      +'</div>'
-    +'</div>'
-
-    /* ---- offline key ---- */
-    +'<div class="lc-key"><h4 style="margin:0 0 6px;font-size:12px;letter-spacing:.05em;'
-      +'text-transform:uppercase;color:var(--ink)">No internet at the branch?</h4>'
-      +'<p>Ek key bana kar phone ya WhatsApp par likhwa dein. Customer usay '
-      +'<b>Activate</b> screen par daal deta hai &mdash; internet ki zaroorat nahi.</p>'
-      +'<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">'
-        +'<select id="lkDays" style="height:38px;max-width:150px">'
-          +'<option value="30">30 days</option><option value="90">90 days</option>'
-          +'<option value="180">180 days</option><option value="365">1 year</option></select>'
-        +'<button class="btn ghost" id="lkMake">Make activation key</button></div>'
-      +'<div id="lkOut" style="margin-top:10px"></div></div>'
-
-    +'<div class="row end" style="margin-top:16px">'
-      +'<button class="btn ghost" data-x>Cancel</button>'
-      +'<button class="btn primary" id="lcSave">Save licence</button></div>');
-
-  /* ---- chip aur date ek doosre ko khali karte hain ----
-     Pehle dono bhare ja sakte thay aur yeh dikhta hi nahi tha ke
-     server kis ko manega (wo add_months ko tarjeeh deta hai). */
-  var pickedAdd = 0;
-  var dateEl = ov.querySelector('#lcDate');
-  var prevEl = ov.querySelector('#lcPrev');
-
-  function addMonths(iso, n){
-    /* UTC mein hi hisaab — warna browser ka timezone ek din idhar
-       udhar kar deta hai. */
-    var d = new Date(iso + 'T00:00:00Z');
-    var day = d.getUTCDate();
-    d.setUTCMonth(d.getUTCMonth() + n);
-    if (d.getUTCDate() < day) d.setUTCDate(0);  // 31 Jan + 1 month = 28/29 Feb
-    return d.toISOString().slice(0,10);
+  var D=await api('sa-licence-popup&tenant_id='+encodeURIComponent(id));
+  if(!D||!D.ok){toast((D&&D.message)||'Could not open licence');return}
+  var L=D.licence||{},R=D.rate||{},O=D.open_invoice,susp=String(D.status).toUpperCase()==='SUSPENDED';
+  var st=susp?'Suspended':(L.expired?'Expired':(L.warn?'Expiring':'Active'));
+  var dl=(L.days_left==null)?'':(L.days_left<0?(Math.abs(L.days_left)+' days ago'):(L.days_left+(L.days_left===1?' day left':' days left')));
+  var rateTxt=Number(R.amount)>0?(lbMoney(R.amount)+(R.cycle==='YEARLY'?' / year':' / month')):'Rate not set';
+  var S={per:1,paid:true,method:'CASH'};
+  var ov=sModal('<div class="lb">'
+    +'<div class="lb-top">'+bzAv({name:D.business})+'<div style="flex:1;min-width:0"><div class="lb-k">Licence &amp; billing</div>'
+      +'<h3>'+esc(D.business)+'</h3><div class="lb-meta"><span class="bz-st '+st+'">'+st+'</span>'
+      +'<span>Licence ends <b>'+esc(lbDate(L.expiry_date))+'</b>'+(dl?' · '+esc(dl):'')+'</span><span class="lb-sep">|</span>'
+      +'<span>Rate <b class="'+(Number(R.amount)>0?'':'bz-due')+'">'+esc(rateTxt)+'</b></span></div></div>'
+      +'<button class="lb-x" data-x aria-label="Close">×</button></div>'
+    +'<div class="lb-body">'
+    +(O?('<div class="lb-inv" id="lbInv"><div class="lb-invrow"><div><div class="lb-k red">Open invoice · '+(O.overdue?'overdue':'unpaid')+'</div>'
+        +'<div class="lb-invt"><b>'+esc(O.invoice_no)+'</b> · '+esc(lbDate(O.period_from))+' – '+esc(lbDate(O.period_to))+' · due '+esc(lbDate(O.due_on))+'</div></div>'
+        +'<div class="lb-big" id="lbInvAmt">'+esc(lbMoney(O.total))+'</div></div>'
+        +(O.old_rate?('<div class="lb-warn" id="lbOld">Made at the old rate ('+esc(lbMoney(O.amount))+'). The rate is now '+esc(rateTxt)+'.</div>'):'')
+        +'<div class="lb-btns">'+(O.old_rate?'<button class="btn bz-dark" id="lbReprice">Update to '+esc(lbMoney(O.expected))+'</button>':'')
+        +'<button class="btn" id="lbSend">Send on WhatsApp</button><a class="btn" target="_blank" rel="noopener" href="'+esc(O.link)+'">View invoice</a>'
+        +'<button class="btn bz-danger" id="lbCancelInv">Cancel invoice</button></div></div>'):'')
+    +'<div><h4 class="lb-h">Renew licence</h4><div class="lb-chips" id="lbPer"></div>'
+      +'<div class="lb-date" id="lbDateBox" hidden><label>New end date<input type="date" id="lbDate"></label></div>'
+      +'<div class="lb-sum"><div><i>New licence end</i><b id="lbEnd">—</b></div><div><i>Period</i><b id="lbPeriod">—</b></div>'
+      +'<div class="dark"><i>Amount</i><b id="lbAmt">—</b><small id="lbCalc"></small></div></div>'
+      +'<label class="lb-amt" id="lbAmtBox" hidden>Amount for this period (PKR)<input type="number" min="0" step="1" id="lbAmtIn"></label></div>'
+    +'<div><h4 class="lb-h">Payment</h4><div class="lb-pay">'
+      +'<button type="button" class="lb-opt on" data-paid="1"><b>Paid now</b><span>Receipt is made and sent</span></button>'
+      +'<button type="button" class="lb-opt" data-paid="0"><b>Not paid yet</b><span>Invoice is made and sent on WhatsApp</span></button></div>'
+      +'<div id="lbPaidBox"><div class="lb-chips" id="lbMeth"></div><div class="lb-two">'
+      +'<label>Transaction ID / reference<input id="lbRef" placeholder="e.g. 0123456789"></label>'
+      +'<label>Paid by<input id="lbPayer" placeholder="Name of the payer"></label></div></div></div>'
+    +'<div class="lb-more">'
+      +'<div><div><b>Billing settings</b><span>'+esc(rateTxt)+(R.phone?' · invoices go to WhatsApp '+esc(R.phone):' · no WhatsApp number')+'</span></div><button class="btn sm" id="lbRate">Edit</button></div>'
+      +'<div><div><b>Payment accounts</b><span>Bank, Easypaisa and JazzCash shown on every invoice</span></div><button class="btn sm" id="lbAcc">Edit</button></div>'
+      +'<div><div><b>Account status</b><span>'+(susp?'Suspended — sign-in blocked':'Active — sign-in allowed')+'</span></div><button class="btn sm'+(susp?'':' bz-danger')+'" id="lbStatus">'+(susp?'Activate':'Suspend')+'</button></div>'
+      +'<div><div><b>No internet at the branch?</b><span>Make an activation key and read it out on the phone</span></div>'
+        +'<span style="display:flex;gap:6px"><select id="lkDays" aria-label="Days"><option value="30">30 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option></select>'
+        +'<button class="btn sm" id="lkMake">Make key</button></span></div>'
+    +'</div></div>'
+    +'<div class="lb-foot"><span id="lbNote"></span><button class="btn" data-x>Cancel</button><button class="btn primary" id="lbGo">Renew</button></div>'
+    +'</div>',true);
+  ov.querySelector('.modal-box').classList.add('lb-box');
+  var $o=function(q){return ov.querySelector(q)};
+  var opts=(D.options||[]).slice();
+  var hasRate=Number(R.amount)>0;
+  function opt(m){return opts.find(function(o){return o.months===m})}
+  function draw(){
+    $o('#lbPer').innerHTML=[[1,'+ 1 month'],[3,'+ 3 months'],[6,'+ 6 months'],[12,'+ 1 year'],[0,'Exact date…']].map(function(p){
+      return '<button type="button" class="lb-chip'+(S.per===p[0]?' on':'')+'" data-per="'+p[0]+'">'+p[1]+'</button>'}).join('');
+    $o('#lbMeth').innerHTML=[['CASH','Cash'],['BANK','Bank transfer'],['EASYPAISA','Easypaisa'],['JAZZCASH','JazzCash'],['OTHER','Other']].map(function(m){
+      return '<button type="button" class="lb-chip'+(S.method===m[0]?' on':'')+'" data-meth="'+m[0]+'">'+m[1]+'</button>'}).join('');
+    var o=opt(S.per),typed=(S.per===0||!hasRate);
+    $o('#lbDateBox').hidden=S.per!==0;
+    $o('#lbAmtBox').hidden=!typed;
+    var amt=typed?Number($o('#lbAmtIn').value||0):(o?o.amount:0);
+    $o('#lbEnd').textContent=S.per===0?($o('#lbDate').value?lbDate($o('#lbDate').value):'Pick a date'):(o?lbDate(o.end):'—');
+    $o('#lbPeriod').textContent=S.per===0?'Custom':(S.per+(S.per===1?' month':' months'));
+    $o('#lbAmt').textContent=amt>0?lbMoney(amt):'—';
+    $o('#lbCalc').textContent=(!typed&&o)?(R.cycle==='YEARLY'?('rate '+lbMoney(R.amount)+' / year'):(S.per+' × '+lbMoney(R.amount))):(hasRate?'typed below':'no rate set — type below');
+    $o('#lbPaidBox').hidden=!S.paid;
+    [].forEach.call(ov.querySelectorAll('.lb-opt'),function(b){b.classList.toggle('on',(b.dataset.paid==='1')===S.paid)});
+    $o('#lbGo').textContent=(S.paid?'Renew & save payment':'Renew & send invoice')+(amt>0?' · '+lbMoney(amt):'');
+    $o('#lbNote').textContent=O?(S.paid?O.invoice_no+' becomes this payment\'s receipt.':O.invoice_no+' is set to this period and sent.')
+                               :(S.paid?'A paid invoice (receipt) is made.':'An unpaid invoice is made and sent.');
   }
-  /* "Aaj" SERVER ka — browser ka nahi.
-     Browser UTC par chal sakta hai jab ke server Asia/Karachi par hai;
-     us soorat mein preview ek din peechhe dikhta tha aur save hone par
-     tareekh kuch aur nikalti. Licence ke payload mein expiry aur
-     days_left dono server se aate hain, to aaj unhi se nikal lo. */
-  function todayIso(){
-    if (L.expiry_date && L.days_left !== null && L.days_left !== undefined) {
-      var d = new Date(L.expiry_date + 'T00:00:00Z');
-      d.setUTCDate(d.getUTCDate() - Number(L.days_left));
-      return d.toISOString().slice(0,10);
-    }
-    return new Date().toISOString().slice(0,10);
-  }
-
-  function preview(){
-    var out = '', cur = L.expiry_date || '', cls = '';
-    if (pickedAdd > 0) {
-      var base = (cur && cur >= todayIso()) ? cur : todayIso();
-      out = '<b>' + addMonths(base, pickedAdd) + '</b>'
-          + (cur && cur >= todayIso()
-              ? ' &nbsp;&middot;&nbsp; mojooda expiry se aage'
-              : ' &nbsp;&middot;&nbsp; aaj se (purani expiry guzar chuki hai)');
-      cls = 'ok';
-    } else if (dateEl.value) {
-      var past = dateEl.value < todayIso();
-      out = '<b>' + esc(dateEl.value) + '</b>'
-          + (past ? ' &nbsp;&middot;&nbsp; yeh tareekh guzar chuki hai &mdash; customer block hi rahega' : '');
-      cls = past ? 'bad' : 'ok';
-    } else {
-      out = 'Upar se mahine chunein, ya neeche tareekh daalein.';
-      cls = (cur && cur < todayIso()) ? 'bad' : '';
-    }
-    prevEl.className = 'lc-prev' + (cls ? ' ' + cls : '');
-    prevEl.innerHTML = 'New expiry: ' + out;
-  }
-  Array.prototype.forEach.call(ov.querySelectorAll('.lc-chip'), function(c){
-    c.onclick = function(){
-      var v = Number(c.getAttribute('data-add'));
-      pickedAdd = (pickedAdd === v) ? 0 : v;       // dobara click = band
-      Array.prototype.forEach.call(ov.querySelectorAll('.lc-chip'), function(x){
-        x.classList.toggle('on', Number(x.getAttribute('data-add')) === pickedAdd);
-      });
-      if (pickedAdd > 0) dateEl.value = '';
-      preview();
-    };
+  ov.addEventListener('click',function(e){
+    var c=e.target.closest('[data-per]');if(c){S.per=Number(c.dataset.per);draw();return}
+    c=e.target.closest('[data-meth]');if(c){S.method=c.dataset.meth;draw();return}
+    c=e.target.closest('[data-paid]');if(c){S.paid=c.dataset.paid==='1';draw();return}
   });
-  dateEl.oninput = function(){
-    if (this.value) {
-      pickedAdd = 0;
-      Array.prototype.forEach.call(ov.querySelectorAll('.lc-chip'), function(x){ x.classList.remove('on'); });
-    }
-    preview();
+  $o('#lbDate').oninput=draw;$o('#lbAmtIn').oninput=draw;
+  if(!hasRate)$o('#lbAmtIn').value='';
+  draw();
+  async function reopen(){ov.remove();await loadBiz();bizRenew(id)}
+  if(O){
+    var rp=$o('#lbReprice');if(rp)rp.onclick=async function(){this.disabled=true;
+      var r=await api('sa-invoice-reprice',{id:O.id,amount:O.expected,note:'Updated to the current rate'});
+      if(!r.ok){this.disabled=false;toast(r.message||'Could not update');return}
+      toast(O.invoice_no+' is now '+lbMoney(r.invoice.total));reopen()};
+    $o('#lbSend').onclick=async function(){this.disabled=true;var r=await api('sa-invoice-send',{id:O.id});this.disabled=false;
+      if(!r.ok){toast(r.message||'Could not send');return}
+      if(!r.sent&&r.wa)window.open(r.wa,'_blank');toast(r.sent?'Sent on WhatsApp':'WhatsApp opened — press send')};
+    $o('#lbCancelInv').onclick=async function(){var why=prompt('Cancel '+O.invoice_no+'? Write the reason:');if(why===null)return;
+      var r=await api('sa-invoice-cancel',{id:O.id,why:why.trim()});if(!r.ok){toast(r.message||'Could not cancel');return}
+      toast(O.invoice_no+' cancelled');reopen()};
+  }
+  $o('#lbRate').onclick=function(){lbRateDialog(id,R,reopen)};
+  $o('#lbAcc').onclick=function(){var b=$('billBtn');if(b)b.click()};
+  $o('#lbStatus').onclick=function(){ov.remove();bizToggle(id,susp?1:0)};
+  $o('#lkMake').onclick=async function(){this.disabled=true;
+    var kr=await api('sa-licence-key',{tenant_id:id,days:Number($o('#lkDays').value)});this.disabled=false;
+    if(!kr.ok){toast(kr.message||'Could not make a key');return}showKey(kr,D.business||'')};
+  $o('#lbGo').onclick=async function(){
+    var body={tenant_id:id,paid:S.paid?1:0,method:S.method,reference:$o('#lbRef').value.trim(),payer_name:$o('#lbPayer').value.trim()};
+    if(S.per>0)body.months=S.per;else{body.end_date=$o('#lbDate').value;if(!body.end_date){toast('Pick the new end date');return}}
+    if(S.per===0||!hasRate){body.amount=Number($o('#lbAmtIn').value||0);if(!(body.amount>0)){toast('Enter the amount');$o('#lbAmtIn').focus();return}}
+    this.disabled=true;var r=await api('sa-licence-renew',body);this.disabled=false;
+    if(!r.ok){toast(r.message||'Could not renew');return}
+    ov.remove();loadBiz();
+    var m=sModal('<div class="mh"><h3>'+(r.paid?'Renewed and paid':'Renewed — invoice sent for payment')+'</h3><p>'+esc(r.message||'')+'</p></div>'
+      +'<div class="mb" style="padding:16px 22px;display:flex;gap:8px;flex-wrap:wrap">'
+      +'<a class="btn" target="_blank" rel="noopener" href="'+esc(r.link)+'">'+(r.paid?'View receipt':'View invoice')+'</a>'
+      +(r.sent?'<span class="muted" style="align-self:center">Sent on WhatsApp to '+esc(r.phone)+'</span>'
+        :(r.wa?'<a class="btn primary" target="_blank" rel="noopener" href="'+esc(r.wa)+'">Send on WhatsApp</a>':'<span class="muted" style="align-self:center">No WhatsApp number — add it in Billing settings</span>'))
+      +'</div><div class="mf" style="padding:0 22px 18px;text-align:right"><button class="btn" data-x>Close</button></div>');
   };
-  preview();
-
-  ov.querySelector('#lkMake').onclick=async function(){
-    this.disabled=true;this.textContent='Making...';
-    var kr=await api('sa-licence-key',{tenant_id:id,days:Number(ov.querySelector('#lkDays').value)});
-    this.disabled=false;this.textContent='Make activation key';
-    if(!kr.ok){toast(kr.message||'Could not make a key');return}
-
-    /* The key used to be appended at the BOTTOM of this long licence
-       form. The modal is scrollable (max-height 88vh), so on most
-       screens the key rendered below the fold and looked as if nothing
-       had happened. A key you cannot see is a key you cannot give to
-       the customer. Now it opens in its own dialog. */
-    showKey(kr, L.business || '');
-    ov.querySelector('#lkOut').innerHTML=
-       '<div class="note" style="margin:0"><div class="muted" style="font-size:11px">'
-      +'Give this to the customer. It works once, only for this business, '
-      +'and only for the next 30 days.</div>'
-      +'<div style="font-family:ui-monospace,monospace;font-size:17px;font-weight:800;'
-      +'letter-spacing:.06em;margin:8px 0;word-break:break-all">'+esc(kr.key)+'</div>'
-      +'<button class="btn ghost mini" id="lkCopy">Copy</button> '
-      +'<span class="muted" style="font-size:11.5px">adds '+esc(String(kr.days))+' days</span></div>';
-    var cp=ov.querySelector('#lkCopy');
-    if(cp)cp.onclick=function(){copyText(kr.key)};
-  };
-  ov.querySelector('#lcStatus').value=(L.tenant_status==='SUSPENDED')?'SUSPENDED':'ACTIVE';
-
-  /* ---- billing rate ---- */
-  (async function(){
-    var g=await api('sa-billing-rate-get&tenant_id='+encodeURIComponent(id));
-    if(!g||!g.ok)return;
-    var R=g.rate||{};
-    ov.querySelector('#brAmt').value   = R.amount||'';
-    ov.querySelector('#brCycle').value = (R.cycle==='YEARLY')?'YEARLY':'MONTHLY';
-    ov.querySelector('#brPhone').value = R.phone||'';
-    ov.querySelector('#brNote').value  = R.note||'';
-  })();
-  ov.querySelector('#brSave').onclick=async function(){
-    this.disabled=true;
-    var r=await api('sa-billing-rate-save',{tenant_id:id,
-      amount:Number(ov.querySelector('#brAmt').value||0),
-      cycle:ov.querySelector('#brCycle').value,
-      phone:ov.querySelector('#brPhone').value.trim(),
-      note:ov.querySelector('#brNote').value.trim()});
-    this.disabled=false;
-    ov.querySelector('#brMsg').textContent=r.ok?(r.message||'Saved'):(r.message||'Failed');
-    if(r.ok)toast(r.message||'Rate saved');
-  };
-  ov.querySelector('#brInv').onclick=async function(){
-    this.disabled=true;this.textContent='Banaya ja raha hai…';
-    var r=await api('sa-invoice-create',{tenant_id:id});
-    this.disabled=false;this.textContent='Create invoice';
-    if(!r.ok){toast(r.message||'Could not create the invoice');return}
-    toast(r.invoice.invoice_no+' ban gaya — PKR '+Number(r.invoice.total).toLocaleString());
-    ov.querySelector('#brMsg').innerHTML='<a href="'+esc(r.link)+'" target="_blank">'
-      +esc(r.invoice.invoice_no)+'</a> &middot; <a href="'+esc(r.wa)+'" target="_blank">WhatsApp</a>';
-    refreshActBadge();
-  };
-  ov.querySelector('#lcSave').onclick=async()=>{
-    const body={tenant_id:id,status:ov.querySelector('#lcStatus').value,
-                amount:Number(ov.querySelector('#lcAmt').value||0),
-                payment_method:ov.querySelector('#lcMethod').value,
-                /* V150 — reference aur naam ab waqai bheje jate hain.
-                   Pehle UI hamesha 'CASH' aur khali reference bhejta tha. */
-                payment_reference:ov.querySelector('#lcRef').value.trim(),
-                payer_name:ov.querySelector('#lcPayer').value.trim()};
-    if(pickedAdd>0) body.add_months=pickedAdd; else body.expiry_date=dateEl.value;
-    const r=await api('sa-licence-set',body);
-    /* Jawab check hota hai — nakami par dialog khula rehta hai. */
-    if(!r.ok){toast(r.message||'Could not update licence');return}
-    toast(r.message||'Licence updated');ov.remove();loadBiz();
-  };
+}
+function lbRateDialog(id,R,done){
+  var ov=sModal('<div class="mh"><h3>Billing settings</h3><p>Invoices are made from this rate</p></div>'
+    +'<div class="mb lb-two" style="padding:16px 22px">'
+    +'<label>Rate (PKR)<input type="number" min="0" step="1" id="brAmt" value="'+esc(R.amount||'')+'"></label>'
+    +'<label>Per<select id="brCycle"><option value="MONTHLY">Month</option><option value="YEARLY">Year</option></select></label>'
+    +'<label>WhatsApp number (invoices go here)<input id="brPhone" placeholder="0300 1234567" value="'+esc(R.phone||'')+'"></label>'
+    +'<label>Note<input id="brNote" placeholder="e.g. 2 counters" value="'+esc(R.note||'')+'"></label></div>'
+    +'<div class="mf" style="padding:0 22px 18px;display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-x>Cancel</button><button class="btn primary" id="brSave">Save</button></div>');
+  ov.querySelector('#brCycle').value=R.cycle==='YEARLY'?'YEARLY':'MONTHLY';
+  ov.querySelector('#brSave').onclick=async function(){this.disabled=true;
+    var r=await api('sa-billing-rate-save',{tenant_id:id,amount:Number(ov.querySelector('#brAmt').value||0),cycle:ov.querySelector('#brCycle').value,
+      phone:ov.querySelector('#brPhone').value.trim(),note:ov.querySelector('#brNote').value.trim()});
+    this.disabled=false;if(!r.ok){toast(r.message||'Could not save');return}
+    toast(r.message||'Saved');ov.remove();done&&done()};
 }
 
 /* V222 — Login as: choose a user + reason, opens the business in a new tab. */
@@ -2735,31 +2680,36 @@ $('billBtn') && ($('billBtn').onclick=async function(){
       var k=f.split('|')[0],l=f.split('|')[1];
       return '<div><label>'+l+'</label><input id="bs_'+k+'" value="'+esc(B[k]||p[k]||'')+'"></div>'}).join('')+'</div>';
   }
-  var ov=sModal('<h3 style="margin:0 0 4px">Payment details</h3>'
-    +'<p class="lead" style="margin:0 0 14px">Yeh customer ki activation screen aur har invoice par chhapta hai</p>'
-    +'<div class="lc-sec"><h4>Paisay kahan aayen</h4>'
-    + fieldsHtml(['bank_name|Bank name','account_title|Account title','account_number|Account number',
-      'iban|IBAN','easypaisa|Easypaisa number','jazzcash|JazzCash number'])+'</div>'
+  /* V224 — payment accounts, shown on every unpaid invoice ("How to pay").
+     A box left empty is simply not shown. */
+  var ov=sModal('<h3 style="margin:0 0 4px">Payment accounts</h3>'
+    +'<p class="lead" style="margin:0 0 14px">Shown on every invoice and on the customer\'s Activate screen. Leave a box empty to hide it.</p>'
+    +'<div class="lc-sec"><h4>Bank transfer</h4>'
+    + fieldsHtml(['bank_name|Bank name','account_title|Account title','account_number|Account number','iban|IBAN'])+'</div>'
+    +'<div class="lc-sec"><h4>Easypaisa</h4>'
+    + fieldsHtml(['easypaisa|Easypaisa number','easypaisa_title|Account title'])+'</div>'
+    +'<div class="lc-sec"><h4>JazzCash</h4>'
+    + fieldsHtml(['jazzcash|JazzCash number','jazzcash_title|Account title'])+'</div>'
     /* V151 — invoice par jo chhapna hai. Tax 0 ho to line chhapti hi nahi.
        V153 — NTN nikal diya (invoice par ab nahi chhapta), aur logo ka
        khana aa gaya. Logo ke do raaste: package ke andar
        `public/assets/wabwar-logo.png` rakh dein (sab se mehfooz), ya
        yahan poora URL daal dein. File mojood ho to wahi pehle chalti hai. */
-    +'<div class="lc-sec"><h4>Invoice <i>tax 0 ho to line chhapti hi nahi</i></h4>'
+    +'<div class="lc-sec"><h4>Invoice <i>tax 0 = no tax line</i></h4>'
     + fieldsHtml(['tax_pct|Tax %','monthly_price|Default monthly price (PKR)',
                   'yearly_price|Default yearly price (PKR)',
-                  'logo_url|Logo URL (agar file package mein na ho)',
-                  'vendor_address|Aap ka pata (logo ke neeche)',
-                  'invoice_note|Note (har invoice par)'])+'</div>'
+                  'logo_url|Logo URL (if the file is not in the package)',
+                  'vendor_address|Your address (under the logo)',
+                  'invoice_note|Note (on every invoice)'])+'</div>'
     /* V151 — apni WhatsApp API ho to invoice khud chala jata hai. */
-    +'<div class="lc-sec"><h4>WhatsApp <i>khali chhor dein to wa.me se khud bhejein</i></h4>'
+    +'<div class="lc-sec"><h4>WhatsApp <i>empty = you send it yourself with wa.me</i></h4>'
     + fieldsHtml(['wa_api_url|API URL','wa_api_key|API key'])+'</div>'
     +'<div class="row end" style="margin-top:14px">'
     +'<button class="btn ghost" data-x>Cancel</button>'
     +'<button class="btn primary" id="bsSave">Save</button></div>');
   ov.querySelector('#bsSave').onclick=async function(){
     var body={};
-    ['bank_name','account_title','account_number','iban','easypaisa','jazzcash','monthly_price',
+    ['bank_name','account_title','account_number','iban','easypaisa','easypaisa_title','jazzcash','jazzcash_title','monthly_price',
      'yearly_price','tax_pct','invoice_note','logo_url','vendor_address','wa_api_url','wa_api_key']
       .forEach(function(k){var el=ov.querySelector('#bs_'+k); if(el)body[k]=el.value});
     var s2=await api('sa-billing-save',body);
@@ -2829,4 +2779,4 @@ function showCreated(b){
 </body>
 </html>
 
-<!-- build: V223 build 2026-12-08 -->
+<!-- build: V224 build 2026-12-08 -->

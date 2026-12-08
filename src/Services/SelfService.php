@@ -160,7 +160,7 @@ final class SelfService
         $v = Licence::VENDOR;
         $out = ['company' => $v['company'], 'phone' => $v['phone'], 'email' => $v['email'],
                 'website' => $v['website'], 'bank_name' => '', 'account_title' => '',
-                'account_number' => '', 'iban' => '', 'easypaisa' => '', 'jazzcash' => '',
+                'account_number' => '', 'iban' => '', 'easypaisa' => '', 'jazzcash' => '', 'easypaisa_title' => '', 'jazzcash_title' => '',
                 'monthly_price' => '', 'yearly_price' => '',
                 /* V152 — is business ka apna hisaab */
                 'own_rate' => 0.0, 'own_cycle' => '', 'currency' => 'PKR',
@@ -387,4 +387,4 @@ final class SelfService
     }
 }
 
-// build: V153 build 2026-10-12
+// build: V224 build 2026-12-08

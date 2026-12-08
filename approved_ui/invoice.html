@@ -138,6 +138,28 @@ table.items .desc span{display:block;font-size:12px;color:#73737d;margin-top:3px
   .foot .rt{text-align:left}
 }
 
+
+/* ---------- V224 ---------- */
+.meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px;align-items:start}
+.meta .to b{font-size:16px;display:block}
+.meta .to p{margin:4px 0 0;font-size:12.5px;color:#55555e;line-height:1.7}
+.meta .dates{margin-top:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+.meta .dates .wide{grid-column:span 2}
+.meta .dates b.red{color:#b3261e}.meta .dates b.green{color:#18794e}
+.total{margin:22px 0 0 auto;width:min(320px,100%);border-radius:12px;padding:16px 20px;color:#fff;
+  display:flex;justify-content:space-between;align-items:baseline;gap:16px;background:#17171a}
+.total.paid{background:#18794e}.total.cancelled{background:#9b9ba3}
+.total span{font:700 10.5px/1 Inter,system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.75)}
+.total b{font-size:24px;font-variant-numeric:tabular-nums}
+.taxrows{margin:16px 0 0 auto;width:min(320px,100%);font-size:13px}
+.taxrows div{display:flex;justify-content:space-between;padding:4px 2px}
+.pay .card b{display:block}.pay .card i{display:block;font-style:normal;font-size:12px;color:#55555e;margin-top:3px;word-break:break-word}
+.pay .card h5{margin:0 0 6px;font-size:13px}
+.recv .card{background:#f2f9f5;border-color:#cbe6d6}
+.howto{margin-top:12px;font-size:12.5px;color:#413c38;background:#f6f6f8;border-radius:10px;padding:10px 14px}
+@media(max-width:640px){.meta{grid-template-columns:1fr;gap:20px}}
+@media print{.total,.taxrows,.howto{break-inside:avoid}}
+
 /* ---------- kaagaz ---------- */
 @media print{
   body{background:#fff}
@@ -225,99 +247,78 @@ table.items .desc span{display:block;font-size:12px;color:#73737d;margin-top:3px
     img.outerHTML='<div class="logo-fb">WAB<span>WAR</span></div>';
   };
 
-  function payCard(label,val){ return val
-    ? ('<div class="card"><span>'+esc(label)+'</span><b>'+esc(val)+'</b></div>') : '' }
-  var payCells = payCard('Bank',B.bank_name)+payCard('Account title',B.account_title)
-               + payCard('Account number',B.account_number)+payCard('IBAN',B.iban)
-               + payCard('Easypaisa',B.easypaisa)+payCard('JazzCash',B.jazzcash);
-
   var period = (I.period_from && I.period_to)
       ? (nice(I.period_from)+' &ndash; '+nice(I.period_to)) : '&mdash;';
+  var money0=function(n){return Number(n||0).toLocaleString('en-US',{maximumFractionDigits:0})};
+  var paid=st==='PAID', cancelled=st==='CANCELLED';
+  var perMonth=Number(I.months)>0?Number(I.amount)/Number(I.months):Number(I.amount);
+
+  /* V224 — "How to pay": one card per way to pay, only the ones filled in
+     (Super Admin -> Payment accounts). */
+  function lines(arr){return arr.filter(function(x){return x[1]}).map(function(x){
+    return '<i>'+(x[0]?esc(x[0])+': ':'')+esc(x[1])+'</i>'}).join('')}
+  var cards='';
+  var bank=lines([['',B.bank_name],['Title',B.account_title],['A/c',B.account_number],['IBAN',B.iban]]);
+  if(B.account_number||B.iban) cards+='<div class="card"><h5>Bank transfer</h5>'+bank+'</div>';
+  if(B.easypaisa) cards+='<div class="card"><h5>Easypaisa</h5>'+lines([['',B.easypaisa],['Title',B.easypaisa_title]])+'</div>';
+  if(B.jazzcash)  cards+='<div class="card"><h5>JazzCash</h5>'+lines([['',B.jazzcash],['Title',B.jazzcash_title]])+'</div>';
+  var MET={CASH:'Cash',BANK:'Bank transfer',EASYPAISA:'Easypaisa',JAZZCASH:'JazzCash',OTHER:'Other'};
 
   document.getElementById('body').innerHTML=
     '<div class="sheet">'
-
-    /* ---- header ---- */
     + '<div class="band">'
       + '<div class="brand">'
-        + '<img class="logo" src="'+esc(LOCAL)+'" alt="'+esc(V.company||'')+'" '
-        +      'onerror="window.__logoFail(this)">'
-        /* Logo ke neeche sirf naam. Phone/email/website footer mein hain —
-           dono jagah likhna parche ko bhar deta hai. */
-        + '<div class="vend">'+esc(V.company||'')
-        +   (B.vendor_address?('<br>'+esc(B.vendor_address)):'')
-        + '</div>'
+        + '<img class="logo" src="'+esc(LOCAL)+'" alt="'+esc(V.company||'')+'" onerror="window.__logoFail(this)">'
+        + '<div class="vend">'+esc(V.company||'')+(B.vendor_address?('<br>'+esc(B.vendor_address)):'')
+        +   ((V.phone||V.email)?('<br>'+esc([V.phone,V.email].filter(Boolean).join(' · '))):'')+'</div>'
       + '</div>'
-      + '<div class="no"><div class="k">Invoice</div>'
-        + '<div class="v">'+esc(I.invoice_no)+'</div>'
+      + '<div class="no"><div class="k">Invoice</div><div class="v">'+esc(I.invoice_no)+'</div>'
         + '<span class="pill '+pillCls+'">'+pillTxt+'</span></div>'
     + '</div>'
-
     + '<div class="body">'
-
-    /* ---- amount due + billed to ---- */
-    + '<div class="head">'
-      + '<div><div class="lbl">'+(st==='PAID'?'Amount paid':'Amount due')+'</div>'
-        + '<div class="amt"><small>'+esc(I.currency||'PKR')+'</small>'
-        +   Number(I.total||0).toLocaleString('en-US',{maximumFractionDigits:0})+'</div>'
-        + '<p class="due">'
-        +   (st==='PAID'
-              ? ('Paid on <b>'+nice(String(I.paid_at||'').slice(0,10))+'</b>')
-              : ('Due by <b>'+nice(I.due_on)+'</b>'))
-        + '</p></div>'
-      + '<div class="to"><div class="lbl">Billed to</div>'
-        + '<b>'+esc(I.business_name)+'</b>'
-        + '<p>Point of Sale software subscription</p>'
-        + '<div class="dates">'
-        +   '<div><span>Issued</span><b>'+nice(I.issued_on)+'</b></div>'
-        +   '<div><span>Service period</span><b>'+period+'</b></div>'
-        + '</div></div>'
+    + '<div class="meta">'
+      + '<div class="to"><div class="lbl">Billed to</div><b>'+esc(I.business_name)+'</b>'
+        + '<p>'+[I.to_email,I.to_phone].filter(Boolean).map(esc).join('<br>')+'</p></div>'
+      + '<div class="dates">'
+        + '<div><span>Issued</span><b>'+nice(I.issued_on)+'</b></div>'
+        + (paid ? ('<div><span>Paid on</span><b class="green">'+nice(String(I.paid_at||'').slice(0,10))+'</b></div>')
+                : ('<div><span>Due</span><b class="red">'+nice(I.due_on)+'</b></div>'))
+        + '<div class="wide"><span>Service period</span><b>'+period+'</b></div>'
+      + '</div>'
     + '</div>'
 
-    /* ---- items ---- */
-    + '<table class="items"><thead><tr>'
-      + '<th style="width:58%">Description</th><th class="r">Qty</th>'
-      + '<th class="r">Rate</th><th class="r">Amount</th>'
-      + '</tr></thead><tbody><tr>'
+    + '<table class="items"><thead><tr><th style="width:62%">Description</th><th class="r">Months</th>'
+      + '<th class="r">Amount ('+esc(I.currency||'PKR')+')</th></tr></thead><tbody><tr>'
       + '<td class="desc"><b>Point of Sale software subscription</b>'
-        + '<span>'+period+' &middot; licence, updates and support</span></td>'
-      + '<td class="r">'+esc(I.months)+'</td>'
-      + '<td class="r">'+Number(I.amount||0).toLocaleString('en-US',{maximumFractionDigits:0})+'</td>'
-      + '<td class="r">'+Number(I.amount||0).toLocaleString('en-US',{maximumFractionDigits:0})+'</td>'
+        + '<span>Licence, updates and support · '+esc(I.currency||'PKR')+' '+money0(perMonth)+' per month</span></td>'
+      + '<td class="r">'+esc(I.months)+'</td><td class="r">'+money0(I.amount)+'</td>'
       + '</tr></tbody></table>'
 
-    /* ---- totals ---- */
-    + '<div class="tot">'
-      + '<div class="row"><span>Subtotal</span><span>'+money(I.amount,I.currency)+'</span></div>'
-      + (Number(I.tax_pct)>0
-          ? ('<div class="row"><span>Sales tax '+esc(I.tax_pct)+'%</span><span>'
-             + money(I.tax_amount,I.currency)+'</span></div>')
-          : '')
-      + '<div class="grand"><span>Total</span><b>'+money(I.total,I.currency)+'</b></div>'
-    + '</div>'
+    + (Number(I.tax_pct)>0
+        ? ('<div class="taxrows"><div><span>Subtotal</span><span>'+money(I.amount,I.currency)+'</span></div>'
+           + '<div><span>Sales tax '+esc(I.tax_pct)+'%</span><span>'+money(I.tax_amount,I.currency)+'</span></div></div>')
+        : '')
+    + '<div class="total'+(paid?' paid':(cancelled?' cancelled':''))+'"><span>'+(paid?'Total paid':(cancelled?'Cancelled':'Total due'))+'</span>'
+      + '<b>'+money(I.total,I.currency)+'</b></div>'
 
-    /* ---- how to pay (sirf jab paisay abhi dene hain) ---- */
-    + (payCells && st==='UNPAID'
-        ? ('<div class="lbl" style="margin-top:34px">How to pay</div>'
-           + '<div class="pay">'+payCells+'</div>')
+    + (st==='UNPAID'
+        ? ('<div class="lbl" style="margin-top:32px">How to pay</div>'
+           + (cards?('<div class="pay">'+cards+'</div>'):'')
+           + '<div class="howto">After paying, send the transaction ID'+(V.phone?(' on WhatsApp <b>'+esc(V.phone)+'</b>'):'')
+           + '. Your licence is extended the same day.</div>')
+        : '')
+    + (paid
+        ? ('<div class="lbl" style="margin-top:32px">Payment received</div><div class="pay recv">'
+           + '<div class="card"><span>Method</span><b>'+esc(MET[String(I.paid_method||'').toUpperCase()]||I.paid_method||'—')+'</b></div>'
+           + '<div class="card"><span>Reference</span><b>'+esc(I.paid_reference||'—')+'</b></div>'
+           + '<div class="card"><span>Paid by</span><b>'+esc(I.payer_name||'—')+'</b></div></div>'
+           + '<div class="howto">Thank you. Your licence now runs until <b>'+nice(I.period_to)+'</b>.</div>')
         : '')
 
-    /* ---- footer ---- */
     + '<div class="foot"><div>'
-      + (st==='PAID'
-          ? ('Thank you. This invoice is your payment receipt.'
-             + (I.paid_reference?('<br>Reference: '+esc(I.paid_reference)+'.'):''))
-          : (esc(I.note||'')
-             + (B.invoice_note?((I.note?'<br>':'')+esc(B.invoice_note)):'')
-             + ((I.note||B.invoice_note)?'<br>':'')
-             + 'After payment, open <b>Activate / Renew</b> in your software and send us the '
-             + 'transaction reference.'))
-      + '<br>This is a computer-generated invoice. No signature is required.</div>'
-      + '<div class="rt">'+esc(V.phone||'')
-        + (V.email?('<br>'+esc(V.email)):'')
-        + (V.website?('<br>'+esc(V.website)):'')
-      + '</div></div>'
-
+      + (I.note?esc(I.note)+'<br>':'') + (B.invoice_note?esc(B.invoice_note)+'<br>':'')
+      + 'This is a computer-generated invoice. No signature is required.</div>'
+      + '<div class="rt">'+esc(V.website||'')+(V.email?('<br>'+esc(V.email)):'')+'</div></div>'
     + '</div></div>';
 
   var tools=document.getElementById('tools');
@@ -355,4 +356,4 @@ table.items .desc span{display:block;font-size:12px;color:#73737d;margin-top:3px
 </body>
 </html>
 
-<!-- build: V153 build 2026-10-12 -->
+<!-- build: V224 build 2026-12-08 -->
