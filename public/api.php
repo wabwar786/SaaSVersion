@@ -3636,6 +3636,17 @@ case 'sa-logout':Platform::superLogout();ok();
 case 'sa-me':$u=Platform::superUser();ok(['user'=>$u?['id'=>$u['id'],'name'=>$u['full_name'],'email'=>$u['email'],'role'=>$u['role']]:null]);
 case 'sa-plans':needSuper();ok(['plans'=>DB::pdo()->query("SELECT id,name,price,billing_cycle FROM subscription_plans WHERE is_active=1 ORDER BY price")->fetchAll()]);
 case 'sa-business-list':needSuper();ok(['businesses'=>Platform::listBusinesses()]);
+/* V223 — "Last sale" in the All Businesses side panel (one business at a
+   time, so the list itself stays fast however many bills there are). */
+case 'sa-business-last-sale':needSuper();$tid=(string)($_GET['tenant_id']??'');if($tid==='')fail('tenant_id is required');
+ $p=DB::pdo();$t=$p->prepare("SELECT industry_code FROM tenants WHERE id=?");$t->execute([$tid]);$ind=strtoupper((string)($t->fetchColumn()?:''));
+ $last=null;
+ try{
+  if($ind==='RETAIL'){$q=$p->prepare("SELECT MAX(sold_at) FROM rtl_sales WHERE tenant_id=? AND deleted_at IS NULL");}
+  else{$q=$p->prepare("SELECT MAX(COALESCE(closed_at,created_at)) FROM orders WHERE tenant_id=? AND order_status='CLOSED'");}
+  $q->execute([$tid]);$last=$q->fetchColumn()?:null;
+ }catch(Throwable $e){$last=null;}
+ ok(['last_sale'=>$last?substr((string)$last,0,19):null]);
 case 'sa-business-create':needSuper();$d=body();$r=Platform::provisionBusiness($d);ok(['business'=>$r]);
 case 'sa-branding-save':needSuper();$d=body();$tid=(string)($d['tenant_id']??'');if($tid==='')fail('tenant_id is required');$logo=(string)($d['logo_url']??'');if($logo!==''&&strlen($logo)>1500000)fail('Logo too large (max ~1MB)');DB::pdo()->prepare("UPDATE tenants SET display_name=?,logo_url=?,brand_color=?,brand_accent=?,updated_at=NOW(6) WHERE id=?")->execute([trim((string)($d['display_name']??''))?:null,$logo!==''?$logo:null,trim((string)($d['brand_color']??''))?:null,trim((string)($d['brand_accent']??''))?:null,$tid]);ok(['message'=>'Branding saved']);
 case 'sa-fbr-toggle':needSuper();$d=body();
@@ -4849,4 +4860,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V222 build 2026-12-08
+// build: V223 build 2026-12-08
