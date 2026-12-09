@@ -471,7 +471,7 @@ if($uiDir!=='approved_ui/retail' &&
      browser purani copy hi chalata rehta hai jab tak URL na badle. V183
      mein ops_db.js badli (Close this till ka button) magar yeh v173 hi
      raha — nateeja: update lagne ke BAAD bhi screen purani hi dikhti. */
-  $tail.='<script src="/ops_db.js?b=v204"></script>';
+  $tail.='<script src="/ops_db.js?b=v226"></script>';
 
 /* V222 — Super Admin "Login as": red frame + bar on every page of that
    session (restaurant, retail and POS), with Exit. Nothing is added for
@@ -502,4 +502,4 @@ else $html.=$tail;
 header('Cache-Control: no-store, must-revalidate'); // HTML kabhi cache na ho; JS/CSS ?b= se bust hote hain
 echo$html;
 
-// build: V222 build 2026-12-08
+// build: V226 build 2026-12-09

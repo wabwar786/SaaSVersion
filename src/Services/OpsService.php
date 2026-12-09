@@ -225,9 +225,13 @@ final class OpsService
         $close = (string)($sh['closed_at'] ?: date('Y-m-d H:i:s'));
         [$where, $args] = self::shiftBillWhere($shiftId, $open, $close);
 
+        /* V226 — cash refunds paid out of THIS account leave the drawer:
+           'cash' is net of them, 'refunds' shows how much. */
+        $ref = RefundService::cashForShift($shiftId);
         return [
             'opening'  => (float)$sh['opening_cash'],
-            'cash'     => self::cashSales($p, $where, $args),
+            'cash'     => round(self::cashSales($p, $where, $args) - $ref, 2),
+            'refunds'  => $ref,
             'expenses' => self::cashExpenses($p, $shiftId, $open, $close),
         ];
     }
@@ -627,7 +631,8 @@ final class OpsService
            leta hai. Pehle ek hi cheez do jagah ginni jati thi aur dono
            ka natija alag hota tha — parchi par "Expected" us hisaab se
            mail hi nahi khata tha jo usi parchi par upar likha hota. */
-        $cash = self::cashSales($p, $where, $args);
+        $cashRef = RefundService::cashForShift($shiftId);   /* V226 */
+        $cash = round(self::cashSales($p, $where, $args) - $cashRef, 2);
         $exp  = self::cashExpenses($p, $shiftId, $open, $close);
 
         return [
@@ -641,6 +646,7 @@ final class OpsService
             'closed'   => $sh['closed_at'] ? substr((string)$sh['closed_at'], 0, 16) : '',
             'opening'  => (float)$sh['opening_cash'],
             'cash_sales' => $cash,
+            'cash_refunds' => $cashRef,   /* V226 — already taken out of cash_sales */
             /* V173 — khuli shift par `expected_cash` column abhi khali
                hota hai (wo band karte waqt bharta hai). Pehle parchi
                khud dobara hisaab lagati thi — aur usi se do alag natije
@@ -1412,11 +1418,24 @@ final class OpsService
     /* ==================== VOID / REFUND ==================== */
 
     /** Void ho chuke bills + wo bills jo abhi void kiye ja sakte hain. */
-    public static function voidLog(string $from = '', string $to = ''): array
+    public static function voidLog(string $from = '', string $to = '', string $find = ''): array
     {
         [$scopeW, $scopeA] = Scope::orderWhere('o');
         $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) ? $from : date('Y-m-d', strtotime('-7 day'));
         $to   = preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)   ? $to   : date('Y-m-d');
+        /* V226 — "Find bill no." searches every date. "7" finds L1-0007 too. */
+        $find = trim($find);
+        $findW = ''; $findA = [];
+        if ($find !== '') {
+            $findW = " AND (o.bill_no = ? OR o.bill_no LIKE ?)";
+            $num = preg_replace('/\D/', '', $find);
+            $findA = [$find, '%' . str_pad($num !== '' ? $num : $find, 4, '0', STR_PAD_LEFT)];
+            $from = '2000-01-01'; $to = '2999-12-31';
+        }
+        $refSql = "0";
+        try { RefundService::ensureSchema();
+              $refSql = "(SELECT COALESCE(SUM(r.total),0) FROM order_refunds r WHERE r.order_id=o.id AND r.status='DONE' AND r.deleted_at IS NULL)"; }
+        catch (\Throwable $e) {}
 
         $q = DB::pdo()->prepare(
             "SELECT o.id, o.bill_no, o.order_status, o.grand_total,
@@ -1427,15 +1446,16 @@ final class OpsService
                                ORDER BY dl.created_at DESC LIMIT 1),'') AS reason,
                     COALESCE((SELECT dl.actor_name FROM deletion_log dl
                                WHERE dl.row_id = o.id AND dl.action='VOID'
-                               ORDER BY dl.created_at DESC LIMIT 1),'') AS voided_by
+                               ORDER BY dl.created_at DESC LIMIT 1),'') AS voided_by,
+                    $refSql AS refunded
                FROM orders o
                LEFT JOIN users u ON u.id = o.created_by_user_id
               WHERE o.site_id = ?
                 AND DATE(COALESCE(o.closed_at,o.created_at)) BETWEEN ? AND ?
                 AND o.order_status IN ('VOID','CLOSED','PAID')
-                AND $scopeW
+                AND $scopeW $findW
               ORDER BY d DESC, o.bill_no DESC LIMIT 300");
-        $q->execute(array_merge([site_id(), $from, $to], $scopeA));
+        $q->execute(array_merge([site_id(), $from, $to], $scopeA, $findA));
 
         return array_map(fn($x) => [
             'id'        => $x['id'],
@@ -1443,11 +1463,14 @@ final class OpsService
             'bill'      => (string)$x['bill_no'],
             'cashier'   => (string)$x['cashier'],
             'amount'    => (float)$x['grand_total'],
-            'status'    => strtoupper((string)$x['order_status']) === 'VOID' ? 'Voided' : 'Closed',
+            'refunded'  => round((float)$x['refunded'], 2),
+            'status'    => strtoupper((string)$x['order_status']) === 'VOID' ? 'Voided'
+                         : ((float)$x['refunded'] <= 0 ? 'Closed'
+                         : ((float)$x['refunded'] >= (float)$x['grand_total'] - 0.5 ? 'Refunded' : 'Part refunded')),
             'reason'    => (string)$x['reason'],
             'voided_by' => (string)$x['voided_by'],
         ], $q->fetchAll(PDO::FETCH_ASSOC));
     }
 }
 
-// build: V221 build 2026-12-03
+// build: V226 build 2026-12-09

@@ -3789,7 +3789,8 @@ function tillCalcHtml(r,counted){
     +'><span>'+a+'</span><b>'+b+'</b></div>'}
   return '<div class="box" style="background:var(--soft)">'
     + ln('Opening float',money(r.opening_cash))
-    + ln('Cash sales',money(r.cash_sales))
+    + ln('Cash sales',money(Number(r.cash_sales||0)+Number(r.cash_refunds||0)))
+    + (Number(r.cash_refunds)>0?ln('Less cash refunds','- '+money(r.cash_refunds)):'')   /* V226 */
     + ln('Less cash expenses','- '+money(r.cash_expenses))
     + ln('<b>Should be in the drawer</b>','<b>'+money(exp)+'</b>',true)
     + ln('You counted',money(counted))
@@ -4273,4 +4274,4 @@ boot();
 <script src="/item_dialog.js?b=v220"></script>
 </body>
 </html>
-<!-- build: V221 build 2026-12-03 -->
+<!-- build: V226 build 2026-12-09 -->

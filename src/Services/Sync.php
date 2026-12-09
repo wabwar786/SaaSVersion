@@ -282,6 +282,12 @@ final class Sync
            Restaurant shop PCs get nothing new here. Numbers made on a shop PC
            carry its code (PS-S1-000001), so the two sides never clash. */
         $forceBy = ['push_tables' => $force, 'pull_tables' => $force];
+        /* V226 — item refunds (restaurant): both ways, like payments. */
+        if (!self::isRetailNode()) {
+            try { RefundService::ensureSchema(); } catch (\Throwable $e) {}
+            $forceBy['push_tables'] = \array_merge($forceBy['push_tables'], RefundService::TABLES);
+            $forceBy['pull_tables'] = \array_merge($forceBy['pull_tables'], RefundService::TABLES);
+        }
         if (self::isRetailNode()) {
             $forceBy['push_tables'] = \array_merge($force, self::retailTables());
             $forceBy['pull_tables'] = \array_merge($force, ['rtl_departments', 'rtl_categories', 'rtl_brands', 'rtl_products',
@@ -554,6 +560,9 @@ final class Sync
         /* V218 — payables tables are made on first use; rows arriving first make them. */
         if (\in_array($table, self::PAYABLE_TABLES, true) && !self::tableExists($table)) {
             try { RetailPayables::ensureSchema(); self::$colCache = []; } catch (\Throwable $e) {}
+        }
+        if (\in_array($table, RefundService::TABLES, true) && !self::tableExists($table)) {   /* V226 */
+            try { RefundService::ensureSchema(); self::$colCache = []; } catch (\Throwable $e) {}
         }
         if (!self::tableExists($table)) {
             // Yeh bhi ek KHAMOSH rasta tha: table cloud par mojood na ho to
@@ -2190,4 +2199,4 @@ final class Sync
     }
 }
 
-// build: V218 build 2026-11-30
+// build: V226 build 2026-12-09

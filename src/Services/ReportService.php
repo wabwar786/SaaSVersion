@@ -203,6 +203,26 @@ final class ReportService
                 'totals' => $totals, 'note' => ''];
     }
 
+    /* ============================================================
+       V226 — ITEM REFUNDS IN THE REPORTS.
+       A refund counts on ITS OWN date (the day the money went back), so
+       a bill sold yesterday and refunded today lowers today. Same cashier
+       scope as the bills.
+       ============================================================ */
+    private static function refundRows(string $f, string $t, string $select, string $group): array
+    {
+        try { RefundService::ensureSchema(); } catch (\Throwable $e) { return []; }
+        [$w, $a] = Scope::orderWhere('o');
+        try {
+            $st = DB::pdo()->prepare("SELECT $select FROM order_refunds r JOIN orders o ON o.id = r.order_id
+                                       WHERE r.site_id=? AND r.status='DONE' AND r.deleted_at IS NULL
+                                         AND DATE(r.refunded_at) BETWEEN ? AND ? AND $w
+                                       " . ($group !== '' ? "GROUP BY $group" : ''));
+            $st->execute(array_merge([site_id(), $f, $t], $a));
+            return $st->fetchAll(PDO::FETCH_ASSOC);
+        } catch (\Throwable $e) { return []; }
+    }
+
     /* ==================== SALES ==================== */
 
     private static function r_sales_summary(string $f, string $t): array
@@ -226,13 +246,25 @@ final class ReportService
               GROUP BY d ORDER BY d",
             [site_id(), $f, $t]);
 
+        /* V226 — refunds of the day, and what is left (Net). */
+        $ref = [];
+        foreach (self::refundRows($f, $t, "DATE(r.refunded_at) d, SUM(r.total) v", 'd') as $r) $ref[(string)$r['d']] = (float)$r['v'];
+        $byDay = [];
+        foreach ($rows as $r) $byDay[(string)$r['d']] = $r;
+        foreach ($ref as $d => $v) if (!isset($byDay[$d])) $byDay[$d] = ['d'=>$d,'bills'=>0,'subtotal'=>0,'discount'=>0,'service'=>0,'delivery'=>0,'tax'=>0,'total'=>0];
+        ksort($byDay);
+        $rows = [];
+        foreach ($byDay as $d => $r) { $r['refunds'] = round($ref[$d] ?? 0, 2); $r['net'] = round((float)$r['total'] - $r['refunds'], 2); $rows[] = $r; }
+
         return self::shape('Sales summary',
             [['k'=>'d','l'=>'Date'],['k'=>'bills','l'=>'Bills','n'=>1,'kpi'=>1],
              ['k'=>'subtotal','l'=>'Subtotal','n'=>1],['k'=>'discount','l'=>'Discount','n'=>1,'kpi'=>1],
              ['k'=>'service','l'=>'Service','n'=>1],['k'=>'delivery','l'=>'Delivery','n'=>1],
              ['k'=>'tax','l'=>'Tax','n'=>1,'kpi'=>1],
-             ['k'=>'total','l'=>'Total','n'=>1,'kpi'=>1]],
-            $rows, self::sum($rows, ['bills','subtotal','discount','service','delivery','tax','total']));
+             ['k'=>'total','l'=>'Total','n'=>1,'kpi'=>1],
+             ['k'=>'refunds','l'=>'Refunds','n'=>1,'kpi'=>1],
+             ['k'=>'net','l'=>'Net','n'=>1,'kpi'=>1]],
+            $rows, self::sum($rows, ['bills','subtotal','discount','service','delivery','tax','total','refunds','net']));
     }
 
     /* ============================================================
@@ -612,6 +644,15 @@ final class ReportService
               GROUP BY item, category ORDER BY sale DESC",
             [site_id(), $f, $t]);
 
+        /* V226 — refunded items come off (on the refund date). */
+        $rf = self::refundItemRows($f, $t);
+        foreach ($rows as &$r) {
+            $k = (string)$r['item'];
+            if (isset($rf[$k])) { $r['qty'] -= $rf[$k]['qty']; $r['total'] -= $rf[$k]['total']; $r['sale'] -= $rf[$k]['sale']; unset($rf[$k]); }
+        }
+        unset($r);
+        foreach ($rf as $k => $x) $rows[] = ['item'=>$k,'category'=>'-','qty'=>-$x['qty'],'total'=>-$x['total'],'sale'=>-$x['sale']];
+
         return self::shape('Sales by item',
             [['k'=>'item','l'=>'Item'],['k'=>'category','l'=>'Category'],
              ['k'=>'qty','l'=>'Qty','n'=>1,'kpi'=>1],
@@ -693,6 +734,11 @@ final class ReportService
               GROUP BY method ORDER BY total DESC",
             [site_id(), $f, $t]);
 
+        /* V226 — money paid back, as its own (minus) lines. */
+        foreach (self::refundRows($f, $t, "r.method_type m, COUNT(*) n, SUM(r.total) v", 'm') as $x) {
+            $rows[] = ['method' => 'Refunds — '.((string)$x['m'] === 'CASH' ? 'cash' : 'card / online'),
+                       'payments' => (int)$x['n'], 'total' => -round((float)$x['v'], 2)];
+        }
         return self::shape('Payment methods',
             [['k'=>'method','l'=>'Method'],['k'=>'payments','l'=>'Count','n'=>1],['k'=>'total','l'=>'Amount','n'=>1]],
             $rows, self::sum($rows, ['payments','total']));
@@ -756,6 +802,17 @@ final class ReportService
               GROUP BY d ORDER BY d",
             [site_id(), $f, $t]);
 
+        /* V226 — tax paid back with refunds comes off that day. */
+        $byDay = [];
+        foreach ($rows as $r) $byDay[(string)$r['d']] = $r;
+        foreach (self::refundRows($f, $t, "DATE(r.refunded_at) d, SUM(r.total) v, SUM(r.tax_amount) tx", 'd') as $x) {
+            $d = (string)$x['d'];
+            if (!isset($byDay[$d])) $byDay[$d] = ['d'=>$d,'bills'=>0,'taxable_value'=>0,'tax'=>0,'total'=>0];
+            $byDay[$d]['tax'] -= (float)$x['tx'];
+            $byDay[$d]['taxable_value'] -= (float)$x['v'] - (float)$x['tx'];
+            $byDay[$d]['total'] -= (float)$x['v'];
+        }
+        ksort($byDay); $rows = array_values($byDay);
         return self::shape('Tax summary',
             [['k'=>'d','l'=>'Date'],['k'=>'bills','l'=>'Bills','n'=>1],
              ['k'=>'taxable_value','l'=>'Taxable value','n'=>1],['k'=>'tax','l'=>'Tax','n'=>1],
@@ -804,12 +861,16 @@ final class ReportService
                            AND DATE(e.expense_date) BETWEEN ? AND ?",
                        [site_id(), $f, $t])[0]['v'] ?? 0;
 
+        /* V226 — refunds (money and tax paid back) come off the sales. */
+        $rf = self::refundRows($f, $t, "COALESCE(SUM(r.total),0) v, COALESCE(SUM(r.tax_amount),0) tx", '');
+        $refV = (float)($rf[0]['v'] ?? 0); $refTx = (float)($rf[0]['tx'] ?? 0);
+        $sale['v'] = (float)$sale['v'] - $refV; $sale['tax'] = (float)$sale['tax'] - $refTx;
         $net   = (float)$sale['v'] - (float)$sale['tax'];
         $gross = $net - (float)$cost;
         $profit= $gross - (float)$exp;
 
         $rows = [
-            ['line'=>'Sales (incl. tax)',      'amount'=>(float)$sale['v']],
+            ['line'=>'Sales (incl. tax, after refunds)', 'amount'=>(float)$sale['v']],
             ['line'=>'Less: sales tax',        'amount'=>-(float)$sale['tax']],
             ['line'=>'Net sales',              'amount'=>$net],
             ['line'=>'Less: cost of sales',    'amount'=>-(float)$cost],
@@ -1815,8 +1876,19 @@ final class ReportService
                 AND EXISTS (SELECT 1 FROM payments py WHERE py.order_id = o.id)
               ORDER BY d DESC",
             [site_id(), $f, $t]);
+        /* V226 — item refunds too, each on its own date. */
+        foreach ($rows as &$r) { $r['kind'] = 'Whole bill (void)'; } unset($r);
+        foreach (self::refundRows($f, $t,
+                 "DATE(r.refunded_at) d, o.bill_no, r.total amount, COALESCE(r.approved_by_name, r.created_by_name, '-') cashier,
+                  CONCAT(r.reason, IF(r.note IS NULL OR r.note='', '', CONCAT(' - ', r.note))) reason, r.refund_no, r.method_type,
+                  (SELECT GROUP_CONCAT(CONCAT(TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM ri.qty)),' x ',ri.item_name) SEPARATOR ', ')
+                     FROM order_refund_items ri WHERE ri.refund_id = r.id) items", '') as $x) {
+            $rows[] = ['d'=>$x['d'],'bill_no'=>$x['bill_no'],'amount'=>(float)$x['amount'],'cashier'=>$x['cashier'],
+                       'reason'=>$x['reason'].' ['.$x['items'].']','kind'=>$x['refund_no'].' · '.($x['method_type']==='CASH'?'cash':'card / online')];
+        }
+        usort($rows, fn($a, $b) => strcmp((string)$b['d'], (string)$a['d']));
         return self::shape('Returns and refunds',
-            [['k'=>'d','l'=>'Date'],['k'=>'bill_no','l'=>'Bill'],['k'=>'cashier','l'=>'Cashier'],
+            [['k'=>'d','l'=>'Date'],['k'=>'bill_no','l'=>'Bill'],['k'=>'kind','l'=>'Type'],['k'=>'cashier','l'=>'By'],
              ['k'=>'reason','l'=>'Reason'],['k'=>'amount','l'=>'Amount','n'=>1]],
             $rows, self::sum($rows, ['amount']),
             'A rising number of voids is worth looking into.');
@@ -1876,8 +1948,30 @@ final class ReportService
         $x = self::sum($rows, ['qty', 'total', 'sale']);
         $bill = self::q("SELECT COALESCE(SUM(o.grand_total),0) s FROM orders o
                           WHERE " . self::billWhere(), [site_id(), $f, $t]);
-        $x['sale'] = round((float)($bill[0]['s'] ?? 0), 2);
+        $refs = self::refundRows($f, $t, "COALESCE(SUM(r.total),0) v", '');   /* V226 */
+        $x['sale'] = round((float)($bill[0]['s'] ?? 0) - (float)($refs[0]['v'] ?? 0), 2);
         return $x;
+    }
+
+    /** V226 — refunded qty / amount / sale share per item name, in the range. */
+    private static function refundItemRows(string $f, string $t): array
+    {
+        try { RefundService::ensureSchema(); } catch (\Throwable $e) { return []; }
+        [$w, $a] = Scope::orderWhere('o');
+        try {
+            $st = DB::pdo()->prepare("SELECT ri.item_name item, SUM(ri.qty) qty, SUM(ri.amount) total,
+                                             SUM(ri.amount * r.total / NULLIF(r.items_amount,0)) sale
+                                        FROM order_refund_items ri
+                                        JOIN order_refunds r ON r.id = ri.refund_id
+                                        JOIN orders o ON o.id = r.order_id
+                                       WHERE r.site_id=? AND r.status='DONE' AND r.deleted_at IS NULL
+                                         AND DATE(r.refunded_at) BETWEEN ? AND ? AND $w
+                                       GROUP BY item");
+            $st->execute(array_merge([site_id(), $f, $t], $a));
+            $out = [];
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(string)$r['item']] = ['qty'=>(float)$r['qty'],'total'=>(float)$r['total'],'sale'=>(float)$r['sale']];
+            return $out;
+        } catch (\Throwable $e) { return []; }
     }
 
     /**
@@ -1930,4 +2024,4 @@ final class ReportService
     }
 }
 
-// build: V198 build 2026-11-17
+// build: V226 build 2026-12-09

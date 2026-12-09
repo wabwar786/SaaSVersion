@@ -304,43 +304,255 @@
     if (b) b.onclick = ordersPage;
   }
 
-  /* ==================== VOID / REFUND ==================== */
+  /* ==================== VOID / REFUND ====================
+     V226 — every bill can be opened ("View & refund"): its items, totals,
+     payment and earlier refunds. Pick how many of each item come back,
+     the reason, cash or card / online, stock back or not, the manager
+     password -> refund + 80 mm refund slip. "Void whole bill" stays. */
+  var VR_FIND = '';
+  function vrCss() {
+    if (document.getElementById('vrCss')) return;
+    var st = document.createElement('style'); st.id = 'vrCss';
+    st.textContent = '.vr-find{display:flex;align-items:center;gap:8px;height:38px;width:280px;max-width:100%;border:1px solid var(--line,#d8d2ca);border-radius:9px;padding:0 12px;background:#fff;box-sizing:border-box}'
+      + '.vr-find input{border:0;outline:0;flex:1;min-width:0;font:inherit;font-size:13px;background:none}'
+      + '.vr-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-weight:600;font-size:12.5px}'
+      + '.vr-tag i{width:6px;height:6px;border-radius:9px;background:currentColor}'
+      + '.vr-Closed{background:#e7f6ec;color:#166534}.vr-Voided{background:#fde8e6;color:#a81c0c}.vr-Part{background:#fff4e0;color:#9a5b00}.vr-Refunded{background:#ececec;color:#413c38}'
+      + '.vr-btns{display:flex;gap:8px;justify-content:flex-end}'
+      + '.vr-ov{position:fixed;inset:0;z-index:80;background:rgba(24,20,17,.45);display:flex;align-items:flex-start;justify-content:center;padding:28px 16px;overflow:auto}'
+      + '.vr-box{background:#fff;border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.28);width:min(900px,100%);overflow:hidden}'
+      + '.vr-hd{display:flex;gap:14px;align-items:flex-start;padding:18px 22px 14px;border-bottom:1px solid #efebe6}'
+      + '.vr-hd h3{margin:2px 0 0;font-size:21px}.vr-k{font-size:11.5px;font-weight:700;color:#6b645e;text-transform:uppercase;letter-spacing:.06em}'
+      + '.vr-meta{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;font-size:13px;color:#413c38}'
+      + '.vr-x{width:36px;height:36px;border:1px solid #e7e3dd;background:#fff;border-radius:9px;font-size:18px;color:#6b645e;cursor:pointer}'
+      + '.vr-bd{padding:16px 22px;display:flex;flex-direction:column;gap:16px}'
+      + '.vr-it{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px}'
+      + '.vr-it th{text-align:left;padding:9px 12px;background:#faf9f7;color:#6b645e;font-size:11px;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid #e7e3dd}'
+      + '.vr-it td{padding:9px 12px;border-bottom:1px solid #efebe6;vertical-align:middle}.vr-it tr.on td{background:#fdf6f4}'
+      + '.vr-it tfoot td{border-bottom:0;padding:5px 12px}.vr-it .r{text-align:right}.vr-it .c{text-align:center}'
+      + '.vr-wrap{border:1px solid #e7e3dd;border-radius:12px;overflow:auto}'
+      + '.vr-q{display:inline-flex;align-items:center;gap:6px}.vr-q button{width:32px;height:32px;border:1px solid #d8d2ca;background:#fff;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer}'
+      + '.vr-q .all{width:auto;padding:0 10px;font-size:12px;font-weight:600}.vr-q b{min-width:32px;text-align:center;font-size:15px}'
+      + '.vr-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}'
+      + '.vr-lbl{font-size:12.5px;font-weight:700;margin-bottom:8px}'
+      + '.vr-chips{display:flex;flex-wrap:wrap;gap:8px}.vr-chip{height:34px;padding:0 12px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid #d8d2ca;background:#fff;color:#1b1917;cursor:pointer}'
+      + '.vr-chip.on{background:#1b1917;border-color:#1b1917;color:#fff}'
+      + '.vr-in{display:block;width:100%;box-sizing:border-box;margin-top:5px;height:38px;border:1px solid #d8d2ca;border-radius:9px;padding:0 12px;font:inherit;font-size:13px}'
+      + '.vr-f{display:block;margin-top:10px;font-size:12.5px;font-weight:600;color:#413c38}'
+      + '.vr-ck{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:13px;cursor:pointer}.vr-ck input{width:18px;height:18px;margin:1px 0 0}'
+      + '.vr-ck small{display:block;color:#6b645e;font-size:12.5px}'
+      + '.vr-prev{border:1px solid #efebe6;border-radius:12px;padding:10px 14px;font-size:13px;color:#6b645e}.vr-prev div{padding:3px 0}'
+      + '.vr-ft{display:flex;gap:10px;align-items:center;padding:14px 22px;border-top:1px solid #efebe6;background:#faf9f7;position:sticky;bottom:0}'
+      + '.vr-ft .amt{flex:1;min-width:0}.vr-ft .amt b{display:block;font-size:21px}.vr-ft .amt small{color:#6b645e;font-size:12px}'
+      + '.vr-ft .btn{height:42px}.vr-red{color:#a81c0c!important;border-color:#f4c9c1!important}'
+      + '@media(max-width:700px){.vr-two{grid-template-columns:1fr}.vr-ft{flex-wrap:wrap}}';
+    document.head.appendChild(st);
+  }
+  function vrTag(s) {
+    var c = s === 'Part refunded' ? 'Part' : s;
+    return '<span class="vr-tag vr-' + esc(c) + '"><i></i>' + esc(s) + '</span>';
+  }
   function voidPage() {
-    var r = req('void-log');
+    vrCss();
+    var r = req('void-log' + (VR_FIND ? ('&q=' + encodeURIComponent(VR_FIND)) : ''));
     if (!r || !r.ok) { replace(panel('Void / Refund', '', '<div style="padding:18px" class="hint">'
       + esc((r && r.message) || 'Could not load bills') + '</div>')); return; }
 
     var rows = r.rows || [];
-    replace(panel('Void / Refund', 'Last 7 days of closed and voided bills',
+    replace(panel('Void / Refund', VR_FIND ? ('Bills matching "' + VR_FIND + '" (any date)') : 'Last 7 days of closed and voided bills',
       table([
         { l: 'Date', k: 'date' },
         { l: 'Bill', k: 'bill' },
         { l: 'Cashier', f: function (x) { return esc(x.cashier); } },
         { l: 'Amount', n: 1, f: function (x) { return money(x.amount); } },
-        { l: 'Status', f: function (x) {
-            return '<span class="tag ' + (x.status === 'Voided' ? 'red' : 'green') + '">' + esc(x.status) + '</span>';
+        { l: 'Status', f: function (x) { return vrTag(x.status); } },
+        { l: 'Reason', f: function (x) {
+            return esc(x.reason || (x.refunded > 0 ? ('Refunded ' + money(x.refunded)) : '-'));
           } },
-        { l: 'Reason', f: function (x) { return esc(x.reason || '-'); } },
         { l: '', f: function (x) {
-            return x.status === 'Voided' ? ''
-              : '<button class="btn sm danger" data-void="' + esc(x.id) + '" data-bill="' + esc(x.bill) + '">Void</button>';
+            var v = '<button class="btn sm" data-vrview="' + esc(x.id) + '">' + (x.status === 'Voided' ? 'View' : 'View &amp; refund') + '</button>';
+            if (x.status === 'Closed') v += '<button class="btn sm danger" data-void="' + esc(x.id) + '" data-bill="' + esc(x.bill) + '">Void</button>';
+            return '<span class="vr-btns">' + v + '</span>';
           } }
-      ], rows)));
+      ], rows),
+      '<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="vr-find"><span aria-hidden="true">&#128269;</span><input id="vrFind" placeholder="Find bill no. (any date)" value="' + esc(VR_FIND) + '"></label>'
+      + (VR_FIND ? '<button class="btn" id="vrClear">Last 7 days</button>' : '') + '</span>'));
 
+    var f = document.getElementById('vrFind');
+    if (f) f.onkeydown = function (e) { if (e.key === 'Enter') { VR_FIND = f.value.trim(); voidPage(); } };
+    var c = document.getElementById('vrClear');
+    if (c) c.onclick = function () { VR_FIND = ''; voidPage(); };
+
+    if (host().__vrBound) return;
+    host().__vrBound = true;
     host().addEventListener('click', function (e) {
+      var v = e.target.closest('[data-vrview]');
+      if (v) { vrOpen(v.getAttribute('data-vrview')); return; }
       var b = e.target.closest('[data-void]');
       if (!b) return;
-      /* Bill DELETE nahi hota — VOID hota hai, wajah aur manager password
-         ke saath. Bill number history mein rehta hai aur stock wapas aata
-         hai (DeleteService::voidOrder). */
-      var reason = prompt('Why is bill ' + b.getAttribute('data-bill') + ' being voided?');
-      if (reason === null || !reason.trim()) { toast('A reason is required', true); return; }
-      var pw = prompt('Manager password:');
-      if (pw === null || !pw) { toast('Manager password is required', true); return; }
-      var res = req('order-void', { id: b.getAttribute('data-void'), reason: reason, manager_password: pw });
-      if (!res.ok) { toast(res.message || 'Could not void the bill', true); return; }
-      toast(res.message || 'Bill voided'); voidPage();
+      vrVoid(b.getAttribute('data-void'), b.getAttribute('data-bill'));
     });
+  }
+  /* Bill DELETE nahi hota — VOID hota hai, wajah aur manager password
+     ke saath. Bill number history mein rehta hai aur stock wapas aata
+     hai (DeleteService::voidOrder). */
+  function vrVoid(id, bill, after) {
+    var reason = prompt('Why is bill ' + bill + ' being voided?');
+    if (reason === null || !reason.trim()) { toast('A reason is required', true); return; }
+    var pw = prompt('Manager password:');
+    if (pw === null || !pw) { toast('Manager password is required', true); return; }
+    var res = req('order-void', { id: id, reason: reason, manager_password: pw });
+    if (!res.ok) { toast(res.message || 'Could not void the bill', true); return; }
+    toast(res.message || 'Bill voided'); if (after) after(); voidPage();
+  }
+  function vrOpen(id) {
+    var r = req('refund-bill&id=' + encodeURIComponent(id));
+    if (!r || !r.ok) { toast((r && r.message) || 'Could not open the bill', true); return; }
+    var B = r.bill, S = { rq: {}, reason: '', method: 'CASH' };
+    var canRefund = (B.status === 'CLOSED' || B.status === 'PAID') && B.left_total > 0.5;
+    var ov = document.createElement('div'); ov.className = 'vr-ov';
+    function close() { ov.remove(); document.removeEventListener('keydown', onKey); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    var stTxt = B.status === 'VOID' ? 'Voided' : (B.refunded_total <= 0 ? 'Closed' : (B.left_total <= 0.5 ? 'Refunded' : 'Part refunded'));
+    var rows = B.items.map(function (it, i) {
+      return '<tr data-i="' + i + '"><td><b style="font-weight:600">' + esc(it.name) + '</b>'
+        + (it.note ? '<small style="display:block;color:#6b645e">' + esc(it.note) + '</small>' : '')
+        + (it.refunded > 0 ? '<small style="display:block;color:#a81c0c">' + it.refunded + ' refunded before</small>' : '') + '</td>'
+        + '<td class="c">' + it.qty + '</td><td class="r">' + money(it.price) + '</td><td class="r">' + money(it.amount) + '</td>'
+        + '<td class="c">' + (canRefund && it.left > 0
+            ? '<span class="vr-q"><button type="button" data-d="-1" aria-label="Less">&minus;</button><b data-n>0</b>'
+              + '<button type="button" data-d="1" aria-label="More">+</button><button type="button" class="all" data-all>All</button></span>'
+            : '<span style="color:#a8a29c">' + (it.left > 0 ? '—' : 'all refunded') + '</span>') + '</td></tr>';
+    }).join('');
+    function tf(l, v, bold) { return '<tr><td' + (bold ? ' style="font-weight:800"' : ' style="color:#6b645e"') + '>' + l + '</td><td><br></td><td><br></td><td class="r"' + (bold ? ' style="font-weight:800"' : '') + '>' + v + '</td><td><br></td></tr>'; }
+    var foot = tf('Subtotal', money(B.subtotal))
+      + (B.discount ? tf('Discount', '&minus;' + money(B.discount)) : '')
+      + (B.service ? tf('Service', money(B.service)) : '')
+      + (B.delivery ? tf('Delivery', money(B.delivery)) : '')
+      + (B.tax ? tf('Sales tax', money(B.tax)) : '')
+      + tf('Total paid', money(B.total), true)
+      + (B.refunded_total > 0 ? tf('Refunded', '&minus;' + money(B.refunded_total)) + tf('Bill now', money(B.left_total), true) : '');
+    var prev = B.refunds.length ? B.refunds.map(function (x) {
+        return '<div><b style="color:#1b1917">' + esc(x.no) + '</b> · ' + esc(x.at) + ' · Rs ' + money(x.total)
+          + ' (' + (x.method === 'CASH' ? 'cash' : 'card / online') + ') · ' + esc(x.items) + ' · ' + esc(x.reason)
+          + (x.by ? ' · approved by ' + esc(x.by) : '') + '</div>';
+      }).join('') : ' — none';
+    ov.innerHTML = '<div class="vr-box" role="dialog" aria-label="Bill ' + esc(B.bill_no) + '">'
+      + '<div class="vr-hd"><div style="flex:1;min-width:0"><div class="vr-k">Bill</div>'
+        + '<h3>' + esc(B.bill_raw || B.bill_no) + ' ' + vrTag(stTxt) + '</h3>'
+        + '<div class="vr-meta"><span>' + esc(B.at) + '</span><span>Cashier <b>' + esc(B.cashier) + '</b></span>'
+        + (B.mode ? '<span>' + esc(B.mode.replace(/_/g, ' ').toLowerCase().replace(/^./, function (m) { return m.toUpperCase(); })) + (B.table ? ' · ' + esc(B.table) : '') + '</span>' : '')
+        + (B.paid_by ? '<span>Paid <b>' + esc(B.paid_by) + '</b></span>' : '')
+        + (B.account ? '<span>Account <b>' + esc(B.account) + '</b> (' + (B.account_open ? 'open' : 'closed') + ')</span>' : '') + '</div></div>'
+        + '<button class="btn" id="vrPrint">Print copy</button><button class="vr-x" id="vrX" aria-label="Close">&times;</button></div>'
+      + '<div class="vr-bd">'
+        + '<div class="vr-wrap"><table class="vr-it"><thead><tr><th style="width:38%">Item</th><th class="c" style="width:9%">Qty</th>'
+        + '<th class="r" style="width:12%">Price</th><th class="r" style="width:13%">Amount</th><th class="c" style="width:28%">Refund qty</th></tr></thead>'
+        + '<tbody>' + rows + '</tbody><tfoot>' + foot + '</tfoot></table></div>'
+        + (canRefund ? ('<div class="vr-two"><div><div class="vr-lbl">Reason</div><div class="vr-chips" id="vrReason">'
+            + ['Wrong item', 'Quality', 'Customer cancelled', 'Other'].map(function (x) { return '<button type="button" class="vr-chip" data-reason="' + x + '">' + x + '</button>'; }).join('')
+            + '</div><label class="vr-f">Note (optional)<input class="vr-in" id="vrNote" maxlength="300" placeholder="e.g. Karahi was cold"></label></div>'
+          + '<div><div class="vr-lbl">Money back as</div><div class="vr-chips" id="vrMethod">'
+            + '<button type="button" class="vr-chip on" data-m="CASH">Cash back</button><button type="button" class="vr-chip" data-m="CARD">Card / online back</button></div>'
+            + '<label class="vr-ck"><input type="checkbox" id="vrStock"><span><b>Put items back in stock</b><small>Leave off for cooked food that is thrown away</small></span></label>'
+            + '<label class="vr-f">Manager password<input class="vr-in" id="vrPw" type="password" autocomplete="off"></label></div></div>') : '')
+        + '<div class="vr-prev"><b style="color:#1b1917">Earlier refunds on this bill</b>' + prev + '</div>'
+      + '</div>'
+      + '<div class="vr-ft"><div class="amt"><span class="vr-k">Refund</span><b id="vrAmt">' + (canRefund ? 'Pick items above' : '—') + '</b>'
+        + '<small id="vrSub">' + (canRefund ? 'Use + to choose what comes back' : (B.status === 'VOID' ? 'This bill is voided' : 'Nothing left to refund')) + '</small></div>'
+        + (B.status !== 'VOID' && B.refunded_total <= 0 ? '<button class="btn vr-red" id="vrVoid">Void whole bill</button>' : '')
+        + (canRefund ? '<button class="btn primary" id="vrGo" disabled>Refund</button>' : '<button class="btn" id="vrClose">Close</button>')
+      + '</div></div>';
+    document.body.appendChild(ov);
+    ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+    function $o(q) { return ov.querySelector(q); }
+    $o('#vrX').onclick = close;
+    if ($o('#vrClose')) $o('#vrClose').onclick = close;
+    $o('#vrPrint').onclick = function () { vrPrintCopy(B); };
+    if ($o('#vrVoid')) $o('#vrVoid').onclick = function () { vrVoid(B.id, B.bill_no, close); };
+    if (!canRefund) return;
+
+    /* Refund preview: the same share of the bill as the server works out. */
+    function calc() {
+      var base = 0, n = 0, leftAfter = 0;
+      B.items.forEach(function (it, i) {
+        var q = S.rq[i] || 0; n += q;
+        base += (it.qty > 0 ? it.amount / it.qty : it.price) * q;
+        leftAfter += Math.max(0, it.left - q);
+      });
+      if (!n) return { n: 0, total: 0 };
+      if (leftAfter <= 1e-6) return { n: n, total: Math.round((B.left_total) * 100) / 100 };
+      var ratio = B.subtotal > 0 ? Math.min(1, base / B.subtotal) : 0;
+      return { n: n, total: Math.round((B.total - (B.delivery || 0)) * ratio * 100) / 100 };
+    }
+    function draw() {
+      B.items.forEach(function (it, i) {
+        var tr = $o('tr[data-i="' + i + '"]'); if (!tr) return;
+        var q = S.rq[i] || 0; tr.classList.toggle('on', q > 0);
+        var nb = tr.querySelector('[data-n]'); if (nb) { nb.textContent = q; nb.style.color = q > 0 ? '#a81c0c' : '#a8a29c'; }
+      });
+      [].forEach.call(ov.querySelectorAll('[data-reason]'), function (b) { b.classList.toggle('on', b.getAttribute('data-reason') === S.reason); });
+      [].forEach.call(ov.querySelectorAll('[data-m]'), function (b) { b.classList.toggle('on', b.getAttribute('data-m') === S.method); });
+      var c = calc();
+      $o('#vrAmt').textContent = c.n ? ('Rs ' + money(c.total)) : 'Pick items above';
+      $o('#vrSub').textContent = c.n ? (c.n + (c.n === 1 ? ' item' : ' items') + ' · tax and discount shared out the same as the bill') : 'Use + to choose what comes back';
+      var go = $o('#vrGo'); go.disabled = !c.n;
+      go.textContent = c.n ? ('Refund Rs ' + money(c.total) + ' · print slip') : 'Refund';
+    }
+    ov.addEventListener('click', function (e) {
+      var tr = e.target.closest('tr[data-i]');
+      if (tr && e.target.closest('.vr-q')) {
+        var i = +tr.getAttribute('data-i'), it = B.items[i], q = S.rq[i] || 0;
+        if (e.target.closest('[data-all]')) q = it.left;
+        else { var d = e.target.closest('[data-d]'); if (!d) return; q += +d.getAttribute('data-d'); }
+        S.rq[i] = Math.max(0, Math.min(it.left, q)); draw(); return;
+      }
+      var rs = e.target.closest('[data-reason]'); if (rs) { S.reason = rs.getAttribute('data-reason'); draw(); return; }
+      var m = e.target.closest('[data-m]'); if (m) { S.method = m.getAttribute('data-m'); draw(); }
+    });
+    draw();
+    $o('#vrGo').onclick = function () {
+      var lines = []; B.items.forEach(function (it, i) { if (S.rq[i] > 0) lines.push({ id: it.id, qty: S.rq[i] }); });
+      if (!lines.length) return;
+      if (!S.reason) { toast('Choose a reason', true); return; }
+      var pw = $o('#vrPw').value; if (!pw) { toast('Manager password is required', true); $o('#vrPw').focus(); return; }
+      this.disabled = true;
+      var res = req('refund-create', { id: B.id, lines: lines, reason: S.reason, note: $o('#vrNote').value.trim(),
+        method: S.method, restock: $o('#vrStock').checked ? 1 : 0, manager_password: pw, print: 1 });
+      this.disabled = false;
+      if (!res || !res.ok) { toast((res && res.message) || 'Could not refund', true); return; }
+      toast(res.message || 'Refunded');
+      if (!(res.print && res.print.printed)) vrPrintLines(res.slip || [], res.refund_no);
+      close(); voidPage();
+    };
+  }
+  /* Printing here (no bill printer reachable): same lines, 80 mm page. */
+  function vrPrintLines(L, title) {
+    var h = L.map(function (l) {
+      if (l.sep) return '<div style="border-top:1px dashed #000;margin:6px 0"></div>';
+      var st = (l.b ? 'font-weight:700;' : '') + (l.h ? 'font-size:15px;' : '');
+      if (l.lr) return '<div style="display:flex;justify-content:space-between;gap:8px;' + st + '"><span>' + esc(l.lr[0]) + '</span><span>' + esc(l.lr[1]) + '</span></div>';
+      return '<div style="' + st + (l.a === 'C' ? 'text-align:center' : '') + '">' + esc(l.t) + '</div>';
+    }).join('');
+    var f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+    document.body.appendChild(f);
+    var d = f.contentWindow.document;
+    d.open(); d.write('<!doctype html><html><head><title>' + esc(title || 'Refund') + '</title><style>@page{size:80mm auto;margin:3mm}body{font:12px/1.45 monospace;margin:0;width:72mm}</style></head><body>' + h + '</body></html>'); d.close();
+    setTimeout(function () { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} setTimeout(function () { f.remove(); }, 60000); }, 200);
+  }
+  function vrPrintCopy(B) {
+    var L = [{ t: 'BILL COPY', a: 'C', b: 1, h: 1 }, { t: B.bill_no, a: 'C' }, { sep: 1 },
+      { lr: ['Date', B.at] }, { lr: ['Cashier', B.cashier] }, { sep: 1 }];
+    B.items.forEach(function (it) { L.push({ lr: [it.qty + ' x ' + it.name, money(it.amount)] }); });
+    L.push({ sep: 1 }, { lr: ['Subtotal', money(B.subtotal)] });
+    if (B.discount) L.push({ lr: ['Discount', '-' + money(B.discount)] });
+    if (B.service) L.push({ lr: ['Service', money(B.service)] });
+    if (B.delivery) L.push({ lr: ['Delivery', money(B.delivery)] });
+    if (B.tax) L.push({ lr: ['Sales tax', money(B.tax)] });
+    L.push({ lr: ['TOTAL', money(B.total)], b: 1 });
+    if (B.refunded_total > 0) L.push({ lr: ['Refunded', '-' + money(B.refunded_total)] }, { lr: ['Bill now', money(B.left_total)], b: 1 });
+    vrPrintLines(L, 'Bill ' + B.bill_no);
   }
 
   /* ==================== STOCK TRANSFER ==================== */
@@ -773,4 +985,5 @@
   }
 })();
 
-/* build: V204 build 2026-11-18 */
+
+// build: V226 build 2026-12-09

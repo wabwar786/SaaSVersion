@@ -1,6 +1,7 @@
 {
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
+    {"build": "V226 build 2026-12-09", "for": ["RESTAURANT"], "note": "Void / Refund: open any bill (View & refund), find a bill by number on any date, refund single items (qty, reason, cash or card / online back, stock back or not, manager password), 80 mm refund slip. Refunds come out of the drawer and the reports (Sales summary Refunds + Net, Payment methods, Sales by item, Tax, Profit and loss, Returns and refunds) and sync with the shop PC."},
     {"build": "V225 build 2026-12-08", "for": ["RESTAURANT", "RETAIL"], "note": "Licence & billing: Not paid yet only makes / sends the invoice; the licence is extended only when the payment is recorded. New Record payment button on the open invoice."},
     {"build": "V224 build 2026-12-08", "for": ["RESTAURANT", "RETAIL"], "note": "Super Admin: new Licence & billing popup (one amount; open invoice shown first with Update to the current rate; renew + payment in one step). Payment accounts (bank, Easypaisa, JazzCash with titles) shown on invoices. New invoice and paid receipt design; WhatsApp invoice text in English."},
     {"build": "V223 build 2026-12-08", "for": ["RESTAURANT", "RETAIL"], "note": "Super Admin: new All Businesses screen. Search + status / type filters, businesses that need attention first, one line per business; click one to see its details (plan, unpaid, licence, last sale) and every action in groups on the right."},

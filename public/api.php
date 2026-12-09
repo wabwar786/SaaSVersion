@@ -177,9 +177,14 @@ function shift_report(array $sh, ?string $until): array {
   $till=\Aio\Services\OpsService::tillPieces((string)($sh['id']??''));
   $cash=$till['cash']; $cashx=$till['expenses'];
   $expected=round($till['opening']+$cash-$cashx,2);
+  /* V226 — refunds paid out of this account: shown as their own line,
+     taken off the sale; cash refunds are already out of $cash. */
+  $refBy=\Aio\Services\RefundService::byMethodForShift((string)($sh['id']??''));
+  $refAll=0.0;$refN=0;foreach($refBy as $rb){$refAll+=$rb['amount'];$refN+=$rb['count'];}
+  if($refAll>0){$methods['REFUNDS']=['amount'=>-$refAll,'count'=>$refN];$sales-=$refAll;}
   return ['shift_no'=>$sh['shift_no'],'opened_at'=>substr((string)$sh['opened_at'],0,16),'opening_cash'=>(float)$sh['opening_cash'],
           'orders'=>(int)$o['c'],'gross_sales'=>(float)$o['g'],'first_bill'=>$o['f'],'last_bill'=>$o['l'],
-          'sales_total'=>$sales,'by_method'=>$methods,'cash_sales'=>$cash,
+          'sales_total'=>$sales,'by_method'=>$methods,'cash_sales'=>$cash,'refunds'=>$refAll,'cash_refunds'=>(float)($till['refunds']??0),
           'cash_expenses'=>$cashx,'all_expenses'=>(float)$e['allx'],'expected_cash'=>$expected];
 }
 /* Bill number ab node ke prefix ke saath (offline: "L1-0007", cloud: "0007").
@@ -342,6 +347,7 @@ function syncTableAllowed(string $table): bool {
        kabhi cloud tak pohanchte hi nahi the -> online "0 Modules". */
     'user_module_access','user_site_access','platform_modules',
     'orders','order_items','payments','order_payments','order_item_voids',
+    'order_refunds','order_refund_items',   /* V226 — item refunds */
     'kitchen_tickets','kitchen_ticket_items','qr_orders','qr_sessions',
     'cashier_shifts','shift_cash_movements','shift_handovers','fiscal_invoices',
     'menu_categories','menu_items','menu_item_variants','menu_category_printer_routes',
@@ -1347,7 +1353,7 @@ case 'running-orders':needLogin();Auth::requireModule('orders');
  ok(['orders'=>OpsService::runningOrders()]);
 
 case 'void-log':needLogin();Auth::requireModule('void');
- ok(['rows'=>OpsService::voidLog((string)($_GET['from']??''),(string)($_GET['to']??''))]);
+ ok(['rows'=>OpsService::voidLog((string)($_GET['from']??''),(string)($_GET['to']??''),(string)($_GET['q']??''))]);
 
 case 'inventory-item-get':needLogin();
  try{ok(['item'=>CatalogService::inventoryItem((string)($_GET['id']??''))]);}
@@ -2492,6 +2498,32 @@ case 'recycle-bin':needLogin();if(!Auth::isManager())fail('Admins and Managers o
  ok(['rows'=>DeleteService::recycleBin((int)($_GET['days']??30))]);
 
 case 'delete-entities':needLogin();ok(['entities'=>DeleteService::entities()]);
+
+/* ============================================================
+   V226 — VIEW A CLOSED BILL, REFUND SOME OF ITS ITEMS.
+   Same people as "Void": Admin / Manager + manager password; a bill of a
+   closed account only the Owner / Admin. Cash leaves an open account.
+   ============================================================ */
+case 'refund-bill':needLogin();Auth::requireModule('void');
+ try{ok(['bill'=>\Aio\Services\RefundService::bill((string)($_GET['id']??''))]);}catch(Throwable $e){fail($e->getMessage(),404);}
+
+case 'refund-create':needLogin();Auth::requireModule('void');$d=body();
+ if(!Auth::isManager())fail('Only an Admin or Manager can refund',403);
+ $pw=(string)($d['manager_password']??'');if($pw==='')fail('Manager password is required',422);
+ $mg=mgr_pw_ok($pw,'refund');
+ $p=DB::pdo();
+ $sq=$p->prepare("SELECT cs.status,cs.shift_no FROM orders o JOIN cashier_shifts cs ON cs.id=o.shift_id WHERE o.id=? AND o.site_id=? LIMIT 1");
+ $sq->execute([(string)($d['id']??''),site_id()]);$so=$sq->fetch();
+ if($so && strtoupper((string)$so['status'])==='CLOSED' && !is_owner())
+   fail('This bill belongs to closed account '.$so['shift_no'].' — only the Owner / Admin can refund it.',403);
+ try{
+   $r=\Aio\Services\RefundService::create((string)($d['id']??''),(array)($d['lines']??[]),
+       ['reason'=>$d['reason']??'','note'=>$d['note']??'','method'=>$d['method']??'CASH','restock'=>!empty($d['restock'])],$mg);
+ }catch(Throwable $e){fail($e->getMessage());}
+ $pr=['direct'=>false,'printed'=>false];
+ if(!empty($d['print'])){try{$pr=PrinterService::printLines('BILL',$r['slip'],1,$r['refund_no']);}catch(Throwable $e){}}
+ $r['print']=$pr;
+ ok($r);
 
 case 'order-void':needLogin();$d=body();
  if(!Auth::isManager())fail('Only an Admin or Manager can void a bill',403);
@@ -4950,4 +4982,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V225 build 2026-12-08
+// build: V226 build 2026-12-09
