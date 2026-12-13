@@ -4574,6 +4574,27 @@ case 'rproducts-lite':
   needLogin(); needRetail();
   ok(['rows'=>RetailCatalog::productsLite()]);
 
+/* V230 — new retail Dashboard (read-only). */
+case 'rdash':
+  needLogin(); needRetail(); needRetailModule('dashboard');
+  try{
+    $r=\Aio\Services\RetailDashboard::data($_GET);
+    if(!empty($_GET['meta'])){
+      $bz=''; try{ $tq=DB::pdo()->prepare("SELECT COALESCE(display_name,name) FROM tenants WHERE id=?"); $tq->execute([tenant_id()]); $bz=(string)$tq->fetchColumn(); }catch(Throwable $e){}
+      $r['biz']=$bz; $r['build']=trim((string)@file_get_contents(dirname(__DIR__).'/VERSION'));
+      $r['can']=['pos'=>Auth::canModule('rpos'),'grn'=>Auth::canModule('grn'),'po'=>Auth::canModule('po'),'products'=>Auth::canModule('products'),
+                 'inventory'=>Auth::canModule('inventory'),'accounting'=>Auth::canModule('accounting'),'reports'=>Auth::canModule('reports')];
+    }
+    ok($r);
+  }catch(Throwable $e){ fail(retailMsg($e)); }
+case 'rdash-find':
+  needLogin(); needRetail(); needRetailModule('dashboard');
+  $fr=\Aio\Services\RetailOrders::find((string)($_GET['q']??''));
+  ok(['rows'=>array_map(fn($x)=>['id'=>$x['product_id'],'name'=>$x['name'],'code'=>$x['code']],array_slice($fr['rows']??[],0,12))]);
+case 'rdash-item':
+  needLogin(); needRetail(); needRetailModule('dashboard');
+  try{ ok(['item'=>\Aio\Services\RetailDashboard::item((string)($_GET['id']??''),(int)($_GET['year']??0),(int)($_GET['month']??0))]); }
+  catch(Throwable $e){ fail(retailMsg($e)); }
 case 'retail-dash':
   needLogin(); needRetail(); needRetailModule('dashboard');
   ok(['dash'=>\Aio\Services\RetailPos::dashboard()]);
@@ -5073,4 +5094,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V229 build 2026-12-13
+// build: V230 build 2026-12-13

@@ -1,6 +1,7 @@
 {
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
+    {"build": "V230 build 2026-12-13", "for": ["RETAIL"], "note": "Dashboard redesigned: sale strip (today / yesterday / week / month / dates), position strip (stock value, khata, supplier payable, cash in drawers, low / out of stock), sale vs purchase chart, needs attention, hourly sale, top items, departments, counters, item detail, quick actions."},
     {"build": "V229 build 2026-12-13", "for": ["RETAIL"], "note": "Purchase Orders rebuilt: order list with current stock, demand qty, expected cost and total; add low-stock items; A4 print for approval; Draft / Printed / Approved / Received / Cancelled. It never changes stock, cost or supplier accounts. Menu: Physical Stock Count, Day Closing (Stock) and Damage / Expiry Write-off hidden for now."},
     {"build": "V228 build 2026-12-13", "for": ["RETAIL"], "note": "Item Creation: box code, box size and its own box sale price (e.g. 6 packets: single 50, box 280), box margin shown; opening qty in pcs with boxes shown; + to add a unit. Box price is used when the box barcode is scanned."},
     {"build": "V227 build 2026-12-13", "for": ["RETAIL"], "note": "Stock on Hand redesigned: compact rows, barcode shown, server-side search over all items (barcode exact, item name words), status filters, problems first, + New item. Excel export only when Super Admin switches it on for the business."},
