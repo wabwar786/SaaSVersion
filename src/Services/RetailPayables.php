@@ -41,9 +41,10 @@ final class RetailPayables
         if (self::$ready) return;
         $p = DB::pdo();
         $have = [];
-        foreach ($p->query("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()
+        $tcoll = [];
+        foreach ($p->query("SELECT table_name t, table_collation k FROM information_schema.tables WHERE table_schema=DATABASE()
                              AND table_name IN ('rtl_pay_slips','rtl_pay_slip_bills','rtl_supplier_payments','rtl_supplier_pay_alloc','rtl_doc_prints')")
-                   ->fetchAll(PDO::FETCH_COLUMN) as $t) $have[\strtolower($t)] = true;
+                   ->fetchAll(PDO::FETCH_ASSOC) as $r) { $have[\strtolower($r['t'])] = true; $tcoll[\strtolower($r['t'])] = (string)$r['k']; }
         $sync = "created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
                  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
                  deleted_at DATETIME(6) NULL, row_version BIGINT NOT NULL DEFAULT 1, origin_node_id CHAR(36) NULL";
@@ -76,10 +77,20 @@ final class RetailPayables
                 id CHAR(36) PRIMARY KEY, tenant_id CHAR(36) NOT NULL, doc_id CHAR(36) NOT NULL, kind VARCHAR(12) NOT NULL,
                 printed_by CHAR(36) NULL, $sync, KEY ix_dp_doc(tenant_id, doc_id))",
         ];
-        foreach ($ddl as $t => $sql) if (empty($have[$t])) { try { $p->exec($sql); } catch (\Throwable $e) {} }
+        /* V237 — MySQL 8 (Railway): without a collation these tables took the server
+           default (utf8mb4_0900_ai_ci) while suppliers / purchases are utf8mb4_unicode_ci
+           -> "Illegal mix of collations" on the joins. Create them on the project
+           standard, and put tables made before V237 on it. */
+        $eng = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+        foreach ($ddl as $t => $sql) {
+            if (empty($have[$t])) { try { $p->exec($sql . $eng); } catch (\Throwable $e) { error_log('payables schema '.$t.': '.$e->getMessage()); } }
+            elseif (\strcasecmp($tcoll[$t] ?? '', 'utf8mb4_unicode_ci') !== 0) {
+                try { $p->exec("ALTER TABLE `$t` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"); } catch (\Throwable $e) { error_log('payables collation '.$t.': '.$e->getMessage()); }
+            }
+        }
         $c = $p->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()
                          AND table_name='suppliers' AND column_name='rtl_pay_info'")->fetchColumn();
-        if (!(int)$c) { try { $p->exec("ALTER TABLE suppliers ADD COLUMN rtl_pay_info VARCHAR(160) NULL"); } catch (\Throwable $e) {} }
+        if (!(int)$c) { try { $p->exec("ALTER TABLE suppliers ADD COLUMN rtl_pay_info VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL"); } catch (\Throwable $e) {} }
         self::$ready = true;
     }
 
@@ -838,4 +849,4 @@ final class RetailPayables
     }
 }
 
-// build: V218 build 2026-11-30
+// build: V237 build 2026-12-13

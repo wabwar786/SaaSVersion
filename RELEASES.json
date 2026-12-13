@@ -2,6 +2,13 @@
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
     {
+      "build": "V237 build 2026-12-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Railway (MySQL 8) fix: the sale-counter columns, the POS password log and the supplier payment tables are now created on utf8mb4_unicode_ci (the project standard); columns / tables made before V237 on another collation are put back by themselves. This removes \"Illegal mix of collations\" (Sale counter is not ready / cashier cannot open an account)."
+    },
+    {
       "build": "V236 build 2026-12-13",
       "for": [
         "RETAIL"

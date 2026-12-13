@@ -101,6 +101,8 @@ final class RetailPurchase
         foreach ($want as $t => $cols) {
             foreach ($cols as $c => $def) {
                 if (isset($have[$t.'.'.$c])) continue;
+                /* V237 — text columns on the project collation (MySQL 8 default differs) */
+                if (\preg_match('/^(VARCHAR\(\d+\)|CHAR\(\d+\))/i', $def, $m)) $def = $m[1] . ' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci' . \substr($def, \strlen($m[1]));
                 $p->exec("ALTER TABLE `$t` ADD COLUMN `$c` $def");
                 $added++;
             }
@@ -559,4 +561,4 @@ final class RetailPurchase
     }
 }
 
-// build: V218 build 2026-11-30
+// build: V237 build 2026-12-13

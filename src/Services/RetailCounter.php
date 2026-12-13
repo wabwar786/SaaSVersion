@@ -38,7 +38,7 @@ final class RetailCounter
     public static function ensureSchema(): void
     {
         if (self::$ready) return;
-        $mark = \dirname(__DIR__, 2) . '/storage/tmp/rtl_v231_schema.ok';
+        $mark = \dirname(__DIR__, 2) . '/storage/tmp/rtl_v237_schema.ok'   /* V237: new name -> one full check (collation repair) after the update */;
         $p = DB::pdo();
         $add = self::columns();
         if (@\is_file($mark)) {
@@ -52,15 +52,29 @@ final class RetailCounter
             } catch (\Throwable $e) { @\unlink($mark); }
         }
         $cols = [];
-        foreach ($p->query("SELECT table_name t, column_name c FROM information_schema.columns
+        $coll = [];
+        foreach ($p->query("SELECT table_name t, column_name c, collation_name k FROM information_schema.columns
                              WHERE table_schema=DATABASE() AND table_name IN
                              ('rtl_counters','cashier_shifts','rtl_sales','rtl_sale_items','rtl_products',
                               'rtl_departments','rtl_customer_ledger','rtl_held_bills')")->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $cols[\strtolower($r['t']) . '.' . \strtolower($r['c'])] = true;
+            $coll[\strtolower($r['t']) . '.' . \strtolower($r['c'])] = (string)$r['k'];
         }
         foreach ($add as $t => $list) {
             $parts = [];
-            foreach ($list as $c => $def) if (empty($cols[$t . '.' . $c])) $parts[] = "ADD COLUMN `$c` $def";
+            foreach ($list as $c => $def) {
+                $def = self::coll($def);
+                if (empty($cols[$t . '.' . $c])) { $parts[] = "ADD COLUMN `$c` $def"; continue; }
+                /* V237 — MySQL 8 (Railway): a text column added without a collation took
+                   the table / server default (utf8mb4_0900_ai_ci) while the old columns
+                   are utf8mb4_unicode_ci -> "Illegal mix of collations" on every join.
+                   Put such a column back on utf8mb4_unicode_ci (the project standard). */
+                $k = $coll[$t . '.' . $c] ?? '';
+                if ($k !== '' && \strcasecmp($k, self::COLL) !== 0 && \preg_match('/^(VARCHAR|CHAR|TEXT)/i', $def)) {
+                    try { $p->exec("ALTER TABLE `$t` MODIFY COLUMN `$c` $def"); }
+                    catch (\Throwable $e) { self::$errors[] = $t . '.' . $c . ' collation: ' . $e->getMessage(); }
+                }
+            }
             if ($parts) {
                 try { $p->exec("ALTER TABLE `$t` " . \implode(', ', $parts)); }
                 catch (\Throwable $e) {
@@ -91,8 +105,17 @@ final class RetailCounter
             created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
             updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
             deleted_at DATETIME(6) NULL, row_version BIGINT NOT NULL DEFAULT 1, origin_node_id CHAR(36) NULL,
-            KEY ix_pin_user (tenant_id, user_id, action, created_at), KEY ix_pin_sale (sale_id))";
-        try { $p->exec($ddl); } catch (\Throwable $e) {}
+            KEY ix_pin_user (tenant_id, user_id, action, created_at), KEY ix_pin_sale (sale_id))
+            ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+        try { $p->exec($ddl); } catch (\Throwable $e) { self::$errors[] = 'rtl_pin_log: ' . $e->getMessage(); }
+        /* V237 — made on MySQL 8 before V237: default collation; put it on the standard */
+        try {
+            $tc = $p->query("SELECT table_collation FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='rtl_pin_log'")->fetchColumn();
+            if ($tc && \strcasecmp((string)$tc, self::COLL) !== 0) $p->exec("ALTER TABLE rtl_pin_log CONVERT TO CHARACTER SET utf8mb4 COLLATE " . self::COLL);
+            $bad = $p->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='rtl_pin_log'
+                               AND collation_name IS NOT NULL AND collation_name<>'" . self::COLL . "'")->fetchColumn();
+            if ((int)$bad > 0) $p->exec("ALTER TABLE rtl_pin_log CONVERT TO CHARACTER SET utf8mb4 COLLATE " . self::COLL);
+        } catch (\Throwable $e) { self::$errors[] = 'rtl_pin_log collation: ' . $e->getMessage(); }
         /* Counter codes for counters made before V231: C1, C2 … by name order. */
         try {
             $q = $p->query("SELECT id, tenant_id FROM rtl_counters WHERE (code IS NULL OR code='') AND deleted_at IS NULL ORDER BY tenant_id, created_at, name");
@@ -128,6 +151,14 @@ final class RetailCounter
             @\mkdir(\dirname($mark), 0775, true);
             @\file_put_contents($mark, \date('c'));
         }
+    }
+
+    /** V237 — every text column is created on the project's collation. */
+    public const COLL = 'utf8mb4_unicode_ci';
+    private static function coll(string $def): string
+    {
+        if (!\preg_match('/^(VARCHAR\(\d+\)|CHAR\(\d+\)|TEXT)/i', $def, $m)) return $def;
+        return $m[1] . ' CHARACTER SET utf8mb4 COLLATE ' . self::COLL . \substr($def, \strlen($m[1]));
     }
 
     /** V236 — the columns the sale counter needs, per table. */
@@ -454,4 +485,4 @@ final class RetailCounter
     }
 }
 
-// build: V236 build 2026-12-13
+// build: V237 build 2026-12-13
