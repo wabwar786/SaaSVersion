@@ -5,17 +5,122 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Purchase Orders · Retail OS</title>
 <link rel="stylesheet" href="shared.css">
+<style>
+/* V229 — Purchase Orders (retail). Scoped to .po so nothing else changes. */
+.po{padding:12px 14px;display:flex;flex-direction:column;gap:10px;font:13px/1.35 "Segoe UI",system-ui,Arial,sans-serif;color:#1f2529;min-height:100vh;background:#f2f3f4}
+.po *{box-sizing:border-box}
+.po [hidden]{display:none!important}
+.po .bar{display:flex;align-items:center;gap:10px}.po .bar h1{font-size:18px;margin:0;font-weight:700}
+.po .sp{flex:1}
+.po .btn{height:30px;padding:0 12px;border:1px solid #c9cdd1;border-radius:4px;background:#fff;font:inherit;font-weight:600;color:#2b3137;cursor:pointer;white-space:nowrap}
+.po .btn.primary{background:#1f5f4a;border-color:#1f5f4a;color:#fff}.po .btn.sm{height:26px;font-size:12px;padding:0 9px}
+.po .btn.bdanger{color:#b3261e;border-color:#e3c4c1;background:#fff}
+.po .btn:disabled{opacity:.5;cursor:default}
+.po .key{font-size:11px;color:#5f666d;border:1px solid #d5d8db;background:#fff;border-radius:4px;padding:3px 7px;white-space:nowrap}.po .key b{color:#1f2529;font-family:Consolas,monospace}
+.po .tabs{display:flex;gap:4px}
+.po .tab{padding:6px 14px;border:1px solid #d5d8db;border-radius:5px;background:#f7f8f9;font:inherit;font-weight:600;font-size:12.5px;color:#5f666d;cursor:pointer}
+.po .tab.on{background:#fff;color:#1f2529;border-color:#1f5f4a;box-shadow:inset 0 -2px 0 #1f5f4a}
+.po .card{background:#fff;border:1px solid #d5d8db;border-radius:6px}
+.po .hdr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px 12px;padding:10px 12px;border-bottom:1px solid #e1e3e5}
+.po .f{display:flex;flex-direction:column;gap:3px;min-width:0}.po .f.s2{grid-column:span 2}
+.po .f label{font-size:11px;font-weight:600;color:#5f666d}
+.po .f input,.po .f select{height:30px;border:1px solid #c9cdd1;border-radius:4px;padding:0 9px;font:inherit;background:#fff;width:100%;min-width:0}
+.po .f input[readonly]{background:#f4f5f6;font-weight:700}
+.po .f input:disabled,.po .f select:disabled{background:#f4f5f6;color:#4a5157}
+.po .st{display:inline-block;font-size:10.5px;font-weight:700;border-radius:3px;padding:1px 7px;border:1px solid}
+.po .st.draft{color:#1f5c94;background:#eef4fb;border-color:#c8dcf0}.po .st.approved{color:#2e7d4f;background:#eaf4ee;border-color:#c5ddcd}
+.po .st.printed{color:#9a5b00;background:#fbf4e6;border-color:#ead7b0}.po .st.received{color:#5f666d;background:#f4f5f6;border-color:#d5d8db}.po .st.cancelled{color:#b3261e;background:#fbf1f0;border-color:#e3c4c1}
+.po .scan{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid #e1e3e5;background:#fafafa;position:relative;flex-wrap:wrap}
+.po .scan input{width:380px;height:32px;border:1.5px solid #1f5f4a;border-radius:4px;padding:0 10px;font:inherit}
+.po .scan select{height:30px;border:1px solid #c9cdd1;border-radius:4px;font:inherit;width:auto}
+.po .hn{font-size:11.5px;color:#5f666d}
+.po .dd{position:absolute;left:12px;top:42px;width:620px;background:#fff;border:1px solid #c9cdd1;border-radius:4px;box-shadow:0 10px 30px rgba(0,0,0,.15);z-index:20;max-height:360px;overflow:auto}
+.po .dd div{padding:6px 10px;cursor:pointer;display:flex;gap:10px;border-bottom:1px solid #f0f1f2}
+.po .dd div.on,.po .dd div:hover{background:#eef5f1}
+.po .dd b{flex:1}.po .dd span{color:#5f666d;font-size:12px;font-family:Consolas,monospace}
+.po .tw{overflow:auto}
+.po table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+.po th{background:#f7f8f9;font-size:11px;font-weight:700;color:#4a5157;text-align:left;padding:6px 8px;border-bottom:1px solid #c9cdd1;white-space:nowrap}
+.po th.n,.po td.n{text-align:right}
+.po td{padding:0 8px;height:32px;border-bottom:1px solid #eceef0;white-space:nowrap}
+.po td.bc{font-family:Consolas,monospace;font-size:12px;color:#4a5157}.po td.nm{font-weight:600;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+.po td input{width:78px;height:26px;border:1px solid #c9cdd1;border-radius:3px;text-align:right;padding:0 6px;font:inherit;font-weight:700}
+.po td input:disabled{background:transparent;border-color:transparent;color:#1f2529}
+.po td.low{color:#9a5b00;font-weight:700}.po td.out{color:#b3261e;font-weight:700}
+.po .mut{color:#9aa0a6;font-weight:400}.po .bx{font-size:11px;color:#1f5f4a;font-weight:600;margin-left:6px;display:inline-block;min-width:52px;text-align:left}
+.po .x{width:24px;height:24px;border:1px solid #e3c4c1;background:#fbf1f0;color:#b3261e;border-radius:3px;font-weight:700;cursor:pointer}
+.po tfoot td{background:#f7f8f9;font-weight:700;border-top:1px solid #c9cdd1;height:34px}
+.po .empty{text-align:center;color:#5f666d;height:70px}
+.po .bot{display:flex;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid #e1e3e5;flex-wrap:wrap}
+.po .tot{font-size:16px;font-weight:800}
+.po tr.flash td{background:#fff6dc}
+.po .ver{font-size:10.5px;color:#9aa0a6;text-align:right}
+.po .toast2{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#2b3137;color:#fff;padding:8px 16px;border-radius:4px;display:none;z-index:99}
+.po .toast2.err{background:#8f1d17}
+.po .lst td{height:34px}.po .lst tbody tr{cursor:pointer}.po .lst tbody tr:hover td{background:#eef5f1}
+</style>
 </head>
 <body>
 <div class="app">
   <aside class="sidebar" id="side"></aside>
   <main class="main">
-    <header class="header">
-      <button class="menu-btn" id="menuBtn">&#9776;</button>
-      <div class="header-title"><h1>Purchase Orders</h1><p>Supplier ko bheje gaye order</p></div>
-      <div class="header-spacer"></div>
-    </header>
-    <div class="content"></div>
+<div class="po" id="po">
+  <div class="bar">
+    <button class="menu-btn" id="menuBtn" type="button">&#9776;</button>
+    <h1>Purchase Orders</h1>
+    <div class="tabs"><button class="tab on" type="button" id="tEd">New / edit order</button><button class="tab" type="button" id="tLs">All orders</button></div>
+    <div class="sp"></div>
+    <span class="key"><b>F2</b> Scan / item</span><span class="key"><b>Ctrl+S</b> Save</span><span class="key"><b>Ctrl+P</b> Print</span>
+  </div>
+
+  <div id="pEd">
+  <div class="card">
+    <div class="hdr">
+      <div class="f"><label>PO no.</label><input id="no" readonly value="New"></div>
+      <div class="f"><label for="dt">Order date</label><input id="dt" type="date"></div>
+      <div class="f s2"><label for="sup">Supplier (optional)</label><select id="sup"><option value="">OPEN MARKET</option></select></div>
+      <div class="f"><label for="need">Needed by</label><input id="need" type="date"></div>
+      <div class="f"><label>Status</label><div style="height:30px;display:flex;align-items:center;gap:6px"><span class="st draft" id="stt">DRAFT</span><span class="hn" id="appr"></span></div></div>
+      <div class="f s2"><label for="dep">Department (for "Add low-stock items")</label><select id="dep"><option value="">All departments</option></select></div>
+      <div class="f s2"><label for="nt">Note / instructions</label><input id="nt" maxlength="250" placeholder="e.g. buy from Raja Bazaar, cash"></div>
+      <div class="f s2"><label>Prepared by</label><input id="by" readonly style="font-weight:600"></div>
+    </div>
+    <div class="scan" id="scanBar">
+      <input id="q" placeholder="Scan barcode or type item name, then Enter (F2)" autocomplete="off" spellcheck="false">
+      <button class="btn" type="button" id="sugBtn">+ Add low-stock items</button>
+      <select id="sugBy"><option value="reorder">Suggest by: reorder level</option><option value="sale30">Suggest by: last 30 days sale</option></select>
+      <span class="sp"></span><span class="hn">Only an order list. It does not change stock, cost or the supplier's account.</span>
+      <div class="dd" id="dd" hidden></div>
+    </div>
+    <div class="tw"><table>
+      <thead><tr><th class="n">#</th><th>Barcode</th><th>Item name</th><th>Unit</th><th class="n">Current stock</th><th class="n">Reorder at</th><th class="n">Suggested</th><th class="n">Demand qty</th><th class="n">Expected cost</th><th class="n">Expected total</th><th>Last bought</th><th></th></tr></thead>
+      <tbody id="rows"></tbody><tfoot id="foot"></tfoot>
+    </table></div>
+    <div class="bot">
+      <span class="hn">Expected cost = last purchase cost (editable) · demand qty in pcs</span><span class="sp"></span>
+      <span>Expected total&nbsp;</span><span class="tot" id="tot">Rs 0</span>
+      <button class="btn" type="button" id="bNew">New order</button>
+      <button class="btn bdanger" type="button" id="bCancel" hidden>Cancel order</button>
+      <button class="btn" type="button" id="bApprove" hidden>Approve</button>
+      <button class="btn" type="button" id="bSave">Save draft</button>
+      <button class="btn primary" type="button" id="bPrint">Save &amp; print for approval</button>
+    </div>
+  </div>
+  </div>
+
+  <div id="pLs" hidden>
+  <div class="card">
+    <div class="scan" style="background:#fff">
+      <input id="lq" placeholder="PO no. or item name" style="width:260px;border-width:1px;border-color:#c9cdd1">
+      <select id="lst"><option value="">All status</option><option value="draft">Draft</option><option value="printed">Printed</option><option value="approved">Approved</option><option value="received">Received</option><option value="cancelled">Cancelled</option></select>
+      <span class="sp"></span><span class="hn">Draft → Printed (sent for approval) → Approved → Received (when Purchase Entry is posted from it)</span>
+    </div>
+    <div class="tw"><table class="lst"><thead><tr><th>PO no.</th><th>Date</th><th>Supplier</th><th class="n">Items</th><th class="n">Expected total</th><th>Status</th><th></th></tr></thead><tbody id="lrows"></tbody></table></div>
+  </div>
+  </div>
+  <div class="ver" id="ver"></div>
+  <div class="toast2" id="toast"></div>
+</div>
   </main>
 </div>
 <div class="scrim" id="scrim"></div>
@@ -23,11 +128,265 @@
 <script src="store.js"></script>
 <script src="retail_api.js"></script>
 <script src="shell.js" data-active="po"></script>
-<script src="module_config.js"></script>
-<script src="doc.js"></script>
-<script src="doc_config.js"></script>
-<script>RetailDoc.render(DOC_CONFIGS['po']);</script>
+<script>
+/* V229 — Purchase Orders. Server: RetailOrders (rpo-*). */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var LAB = { draft: 'DRAFT', printed: 'PRINTED', approved: 'APPROVED', received: 'RECEIVED', cancelled: 'CANCELLED' };
+  var B = null, PO = null, L = [], DD = [], ddi = -1, dirty = false;
+
+  function api(action, payload) {
+    var x = new XMLHttpRequest(), get = payload === undefined;
+    x.open(get ? 'GET' : 'POST', '/api.php?action=' + action + (get ? '&_=' + Date.now() : ''), false);
+    x.setRequestHeader('Accept', 'application/json');
+    if (!get) { x.setRequestHeader('Content-Type', 'application/json'); x.setRequestHeader('X-CSRF-Token', window.APP_CSRF || ''); }
+    try { x.send(get ? null : JSON.stringify(payload)); } catch (e) { return { ok: false, message: 'Server not reachable' }; }
+    var r = {}; try { r = JSON.parse(x.responseText || '{}'); } catch (e) { r = { ok: false, message: 'HTTP ' + x.status }; }
+    if (r && r.csrf && !api._retry) {
+      api._retry = true;
+      try { var t = new XMLHttpRequest(); t.open('GET', '/api.php?action=csrf-token', false); t.send(); var j = JSON.parse(t.responseText || '{}'); if (j.token) window.APP_CSRF = j.token; } catch (e) { }
+      var again = api(action, payload); api._retry = false; return again;
+    }
+    return r;
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function f(x, dec) {
+    var n = Number(x || 0), neg = n < 0; n = Math.abs(n);
+    var s = n.toFixed(dec === undefined ? (Math.round(n) === n ? 0 : 2) : dec), p = s.split('.'), i = p[0];
+    var last3 = i.slice(-3), rest = i.slice(0, -3); if (rest) last3 = ',' + last3;
+    rest = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+    return (neg ? '−' : '') + rest + last3 + (p[1] ? '.' + p[1] : '');
+  }
+  function fq(x) { x = Number(x || 0); return Math.round(x) === x ? f(x, 0) : f(x, 3).replace(/0+$/, ''); }
+  function num(v) { var n = parseFloat(String(v).replace(/[,\s]/g, '')); return isNaN(n) ? 0 : n; }
+  function fd(v) { var m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; v = String(v || ''); return v.length >= 10 ? v.slice(8, 10) + '-' + m[+v.slice(5, 7) - 1] + '-' + v.slice(2, 4) : ''; }
+  function toast(m, e) { var t = $('toast'); t.textContent = m; t.className = 'toast2' + (e ? ' err' : ''); t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { t.style.display = 'none'; }, e ? 5000 : 2400); }
+  function words(n) {
+    n = Math.round(Number(n || 0)); if (!n) return 'Zero rupees only';
+    var o = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+    var t = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+    function two(x) { return x < 20 ? o[x] : t[Math.floor(x / 10)] + (x % 10 ? '-' + o[x % 10] : ''); }
+    function three(x) { return (x >= 100 ? o[Math.floor(x / 100)] + ' hundred' + (x % 100 ? ' ' : '') : '') + (x % 100 ? two(x % 100) : ''); }
+    var parts = [], cr = Math.floor(n / 10000000); n %= 10000000; var lk = Math.floor(n / 100000); n %= 100000; var th = Math.floor(n / 1000); n %= 1000;
+    if (cr) parts.push(three(cr) + ' crore'); if (lk) parts.push(two(lk) + ' lakh'); if (th) parts.push(two(th) + ' thousand'); if (n) parts.push(three(n));
+    var s = parts.join(' ') + ' rupees only'; return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function editable() { return !PO || PO.state === 'draft'; }
+
+  /* ---------- boot ---------- */
+  var r = api('rpo-boot');
+  if (!r.ok) { toast(r.message || 'Could not load', true); return; }
+  B = r;
+  $('sup').innerHTML = '<option value="">OPEN MARKET</option>' + B.suppliers.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('');
+  $('dep').innerHTML = '<option value="">All departments</option>' + B.departments.map(function (d) { return '<option value="' + esc(d.id) + '">' + esc(d.name) + '</option>'; }).join('');
+  $('ver').textContent = 'Purchase Orders · ' + (B.build || '');
+
+  function fresh() {
+    PO = null; L = []; dirty = false;
+    $('no').value = 'New'; $('dt').value = B.today; $('need').value = ''; $('sup').value = ''; $('nt').value = ''; $('by').value = B.me;
+    paint(); $('q').focus();
+  }
+  function open(id) {
+    var r = api('rpo-get&id=' + encodeURIComponent(id));
+    if (!r.ok) { toast(r.message || 'Not found', true); return; }
+    PO = r.po; L = PO.lines.map(function (x) { return x; }); dirty = false;
+    $('no').value = PO.doc_no; $('dt').value = PO.date; $('need').value = PO.needed_by || ''; $('sup').value = PO.supplier_id || ''; $('nt').value = PO.note;
+    $('by').value = PO.prepared_by || '';
+    tab('ed'); paint();
+  }
+
+  function paint() {
+    var ed = editable(), st = PO ? PO.state : 'draft';
+    $('stt').className = 'st ' + st; $('stt').textContent = LAB[st];
+    $('appr').textContent = PO && PO.approved_by ? 'by ' + PO.approved_by : '';
+    ['dt', 'need', 'sup', 'nt'].forEach(function (k) { $(k).disabled = !ed; });
+    $('scanBar').hidden = !ed;
+    $('bSave').hidden = !ed;
+    $('bPrint').textContent = ed ? 'Save & print for approval' : 'Print again (duplicate)';
+    $('bPrint').hidden = !!PO && st === 'cancelled';
+    $('bApprove').hidden = !(PO && B.is_manager && (st === 'draft' || st === 'printed'));
+    $('bCancel').hidden = !(PO && (st === 'draft' || st === 'printed' || (st === 'approved' && B.is_manager)));
+    draw();
+  }
+
+  function draw() {
+    var ed = editable(), tq = 0, tt = 0;
+    $('rows').innerHTML = L.map(function (x, i) {
+      var t = x.qty * x.cost; tq += x.qty; tt += t;
+      var sc = x.stock <= 0 ? 'out' : (x.min > 0 && x.stock <= x.min ? 'low' : '');
+      var bx = x.box > 1 && x.qty > 0 ? boxTxt(x.qty, x.box) : '';
+      return '<tr data-i="' + i + '"><td class="n mut">' + (i + 1) + '</td><td class="bc">' + (x.code ? esc(x.code) : '<span class="mut">—</span>') + '</td>' +
+        '<td class="nm" title="' + esc(x.name) + '">' + esc(x.name) + '</td><td>' + esc(x.unit) + '</td>' +
+        '<td class="n ' + sc + '">' + fq(x.stock) + '</td><td class="n' + (x.min ? '' : ' mut') + '">' + fq(x.min) + '</td>' +
+        '<td class="n">' + (x.suggested > 0 ? fq(x.suggested) : '<span class="mut">—</span>') + '</td>' +
+        '<td class="n"><input data-k="qty" value="' + (x.qty || '') + '"' + (ed ? '' : ' disabled') + ' inputmode="decimal"><span class="bx">' + bx + '</span></td>' +
+        '<td class="n"><input data-k="cost" value="' + (x.cost ? Number(x.cost.toFixed(2)) : '') + '"' + (ed ? '' : ' disabled') + ' inputmode="decimal"></td>' +
+        '<td class="n"><b data-t="' + i + '">' + f(t, 2) + '</b></td><td>' + (x.last ? fd(x.last) : '<span class="mut">—</span>') + '</td>' +
+        '<td>' + (ed ? '<button class="x" type="button" data-del="' + i + '" title="Remove">×</button>' : '') + '</td></tr>';
+    }).join('') || '<tr><td colspan="12" class="empty">Scan an item, type its name, or press "+ Add low-stock items".</td></tr>';
+    totals();
+  }
+  function boxTxt(q, b) { var n = Math.floor(q / b + 1e-9), r = Math.round((q - n * b) * 1000) / 1000; return '= ' + n + ' box' + (r > 0 ? ' + ' + r : ''); }
+  function totals() {
+    var tq = 0, tt = 0; L.forEach(function (x) { tq += x.qty; tt += x.qty * x.cost; });
+    $('foot').innerHTML = L.length ? '<tr><td></td><td colspan="3">' + L.length + (L.length === 1 ? ' item' : ' items') + '</td><td colspan="3"></td><td class="n">' + fq(tq) + ' pcs</td><td></td><td class="n">Rs ' + f(tt, 2) + '</td><td colspan="2"></td></tr>' : '';
+    $('tot').textContent = 'Rs ' + f(Math.round(tt));
+  }
+  $('rows').addEventListener('input', function (e) {
+    var inp = e.target; if (!inp.dataset.k) return;
+    var i = +inp.closest('tr').dataset.i, x = L[i]; x[inp.dataset.k] = num(inp.value); dirty = true;
+    inp.closest('tr').querySelector('[data-t]').textContent = f(x.qty * x.cost, 2);
+    if (inp.dataset.k === 'qty') inp.nextElementSibling.textContent = x.box > 1 && x.qty > 0 ? boxTxt(x.qty, x.box) : '';
+    totals();
+  });
+  $('rows').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || !e.target.dataset.k) return; e.preventDefault();
+    if (e.target.dataset.k === 'qty') { var c = e.target.closest('tr').querySelector('[data-k="cost"]'); c.focus(); c.select(); }
+    else { $('q').focus(); $('q').select(); }
+  });
+  $('rows').addEventListener('click', function (e) { var b = e.target.closest('[data-del]'); if (b) { L.splice(+b.dataset.del, 1); dirty = true; draw(); } });
+
+  function add(x, qty) {
+    for (var i = 0; i < L.length; i++) if (L[i].product_id === x.product_id) { focusRow(i); toast(x.name + ' is already on the order'); return; }
+    x = JSON.parse(JSON.stringify(x)); x.qty = qty != null ? qty : (x.suggested > 0 ? x.suggested : 0);
+    L.push(x); dirty = true; draw(); focusRow(L.length - 1);
+  }
+  function focusRow(i) {
+    var tr = $('rows').querySelector('tr[data-i="' + i + '"]'); if (!tr) return;
+    tr.classList.add('flash'); setTimeout(function () { tr.classList.remove('flash'); }, 900);
+    var q = tr.querySelector('[data-k="qty"]'); if (q && !q.disabled) { q.focus(); q.select(); }
+  }
+
+  /* ---------- scan / search ---------- */
+  function hideDd() { $('dd').hidden = true; DD = []; ddi = -1; }
+  function find() {
+    var v = $('q').value.trim(); if (!v) return;
+    var r = api('rpo-find&q=' + encodeURIComponent(v));
+    if (!r.ok) { toast(r.message || 'Search failed', true); return; }
+    if (!r.rows.length) { toast('No item found for "' + v + '"', true); return; }
+    if (r.exact || r.rows.length === 1) { hideDd(); $('q').value = ''; add(r.rows[0]); return; }
+    DD = r.rows; ddi = 0; showDd();
+  }
+  function showDd() {
+    $('dd').innerHTML = DD.map(function (x, i) { return '<div data-di="' + i + '" class="' + (i === ddi ? 'on' : '') + '"><b>' + esc(x.name) + '</b><span>' + esc(x.code) + '</span><span>stock ' + fq(x.stock) + '</span></div>'; }).join('');
+    $('dd').hidden = false;
+  }
+  $('q').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); if (!$('dd').hidden && DD[ddi]) { var x = DD[ddi]; hideDd(); $('q').value = ''; add(x); } else find(); }
+    else if (e.key === 'ArrowDown' && !$('dd').hidden) { e.preventDefault(); ddi = Math.min(DD.length - 1, ddi + 1); showDd(); }
+    else if (e.key === 'ArrowUp' && !$('dd').hidden) { e.preventDefault(); ddi = Math.max(0, ddi - 1); showDd(); }
+    else if (e.key === 'Escape') hideDd();
+  });
+  $('q').addEventListener('input', hideDd);
+  $('dd').addEventListener('mousedown', function (e) { var d = e.target.closest('[data-di]'); if (!d) return; e.preventDefault(); var x = DD[+d.dataset.di]; hideDd(); $('q').value = ''; add(x); });
+  $('sugBtn').onclick = function () {
+    var r = api('rpo-suggest&' + 'by=' + $('sugBy').value + '&department_id=' + encodeURIComponent($('dep').value));
+    if (!r.ok) { toast(r.message || 'Could not load', true); return; }
+    var have = {}, n = 0; L.forEach(function (x) { have[x.product_id] = 1; });
+    r.rows.forEach(function (x) { if (!have[x.product_id]) { x.qty = x.suggested; L.push(x); n++; } });
+    if (n) { dirty = true; draw(); }
+    toast(n ? n + ' item(s) added' : (r.rows.length ? 'Those items are already on the order' : 'No item needs ordering'), !n && !r.rows.length);
+  };
+
+  /* ---------- save / print / approve / cancel ---------- */
+  function payload() {
+    return { id: PO ? PO.id : '', doc_date: $('dt').value, needed_by: $('need').value, supplier_id: $('sup').value, note: $('nt').value.trim(),
+      lines: L.map(function (x) { return { product_id: x.product_id, qty: x.qty, cost: x.cost }; }) };
+  }
+  function check() {
+    if (!L.length) { toast('Add at least one item', true); $('q').focus(); return false; }
+    for (var i = 0; i < L.length; i++) if (!(L[i].qty > 0)) { toast('Enter the demand qty for ' + L[i].name, true); focusRow(i); return false; }
+    return true;
+  }
+  function save(quiet) {
+    if (!check()) return null;
+    var r = api('rpo-save', payload());
+    if (!r.ok) { toast(r.message || 'Could not save', true); return null; }
+    PO = r.po; L = PO.lines; dirty = false; $('no').value = PO.doc_no; $('by').value = PO.prepared_by || B.me;
+    if (!quiet) toast('Saved ' + PO.doc_no); paint(); return PO;
+  }
+  $('bSave').onclick = function () { save(); };
+  $('bPrint').onclick = function () {
+    if (editable() && !save(true)) return;
+    var r = api('rpo-print', { id: PO.id });
+    if (!r.ok) { toast(r.message || 'Could not print', true); return; }
+    PO = r.po; L = PO.lines; paint(); printPo(PO, r.po.duplicate);
+    toast(r.po.duplicate ? 'Printed again (DUPLICATE)' : PO.doc_no + ' printed — send it for approval');
+  };
+  $('bApprove').onclick = function () {
+    if (dirty && editable() && !save(true)) return;
+    if (!confirm('Approve ' + PO.doc_no + '?')) return;
+    var r = api('rpo-approve', { id: PO.id });
+    if (!r.ok) { toast(r.message || 'Could not approve', true); return; }
+    PO = r.po; L = PO.lines; paint(); toast(PO.doc_no + ' approved');
+  };
+  $('bCancel').onclick = function () {
+    if (!confirm('Cancel ' + PO.doc_no + '? It cannot be used after this.')) return;
+    var r = api('rpo-cancel', { id: PO.id });
+    if (!r.ok) { toast(r.message || 'Could not cancel', true); return; }
+    PO = r.po; L = PO.lines; paint(); toast(PO.doc_no + ' cancelled');
+  };
+  $('bNew').onclick = function () { if (dirty && !confirm('Changes are not saved. Start a new order?')) return; fresh(); };
+
+  function printPo(p, dup) {
+    var tq = 0, tt = 0;
+    var rows = p.lines.map(function (x, i) {
+      var t = x.qty * x.cost; tq += x.qty; tt += t;
+      return '<tr><td>' + (i + 1) + '</td><td>' + esc(x.code) + '</td><td>' + esc(x.name) + '</td><td class="n">' + fq(x.stock) + '</td><td class="n">' + fq(x.qty) + (x.box > 1 ? ' (' + boxTxt(x.qty, x.box).slice(2) + ')' : '') + '</td><td class="n">' + f(x.cost, 2) + '</td><td class="n">' + f(t, 2) + '</td><td class="w"></td><td class="w"></td></tr>';
+    }).join('');
+    var css = 'body{font:12px/1.4 "Segoe UI",Arial,sans-serif;color:#111;margin:16px}h2{margin:0;font-size:18px;letter-spacing:.5px}.mini{font-size:11px;color:#555}' +
+      'table{width:100%;border-collapse:collapse;margin-top:8px}th,td{padding:4px 6px;border:1px solid #ccc;text-align:left}th{background:#f0f0f0;font-size:10.5px}.n{text-align:right}.w{width:70px}' +
+      '.g{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px;margin:12px 0}.sig{display:flex;gap:30px;margin-top:44px}.sig div{flex:1;border-top:1px solid #333;padding-top:4px;font-size:11px;color:#444}' +
+      '.dup{display:inline-block;font-weight:800;color:#b3261e;border:2px solid #b3261e;padding:2px 10px;letter-spacing:2px;margin-left:10px}@page{size:A4;margin:10mm}';
+    var h = '<div style="display:flex"><div><h2>PURCHASE ORDER' + (dup ? '<span class="dup">DUPLICATE</span>' : '') + '</h2><div class="mini">' + esc(B.biz) + '</div></div><div style="flex:1"></div>' +
+      '<div style="text-align:right"><b style="font-size:16px">' + esc(p.doc_no) + '</b><div class="mini">' + fd(p.date) + ' · ' + esc(String(p.created_at).slice(11, 16)) + '</div></div></div>' +
+      '<div class="g"><div><span class="mini">Supplier</span><br><b>' + esc(p.supplier) + '</b></div><div><span class="mini">Needed by</span><br><b>' + (p.needed_by ? fd(p.needed_by) : '—') + '</b></div>' +
+      '<div><span class="mini">Prepared by</span><br>' + esc(p.prepared_by || '') + '</div><div><span class="mini">Note</span><br>' + esc(p.note || '—') + '</div></div>' +
+      '<table><thead><tr><th>#</th><th>Barcode</th><th>Item</th><th class="n">In stock</th><th class="n">Demand</th><th class="n">Exp. cost</th><th class="n">Exp. total</th><th>Bought qty</th><th>Actual rate</th></tr></thead><tbody>' + rows +
+      '<tr><td colspan="4"><b>' + p.lines.length + ' items</b></td><td class="n"><b>' + fq(tq) + ' pcs</b></td><td></td><td class="n"><b>' + f(tt, 2) + '</b></td><td></td><td></td></tr></tbody></table>' +
+      '<div class="mini" style="margin-top:6px">Expected total: ' + words(tt) + '. "Bought qty / Actual rate" are filled by hand in the market.' + (dup ? ' Printed again ' + new Date().toLocaleString() + '.' : '') + '</div>' +
+      '<div class="sig"><div>Prepared by</div><div>Approved by' + (p.approved_by ? ': ' + esc(p.approved_by) : '') + '</div><div>Purchased by</div></div>' +
+      '<div class="mini" style="text-align:right;margin-top:10px">Retail OS · ' + esc(B.build || '') + '</div>';
+    var fr = $('poPrint');
+    if (!fr) { fr = document.createElement('iframe'); fr.id = 'poPrint'; fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr); }
+    var d = fr.contentWindow.document; d.open(); d.write('<!doctype html><html><head><meta charset="utf-8"><style>' + css + '</style></head><body>' + h + '</body></html>'); d.close();
+    setTimeout(function () { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { } }, 150);
+  }
+
+  /* ---------- list ---------- */
+  function tab(w) {
+    $('tEd').classList.toggle('on', w === 'ed'); $('tLs').classList.toggle('on', w === 'ls');
+    $('pEd').hidden = w !== 'ed'; $('pLs').hidden = w !== 'ls';
+    if (w === 'ls') list();
+  }
+  function list() {
+    var r = api('rpo-list&q=' + encodeURIComponent($('lq').value.trim()) + '&status=' + $('lst').value);
+    if (!r.ok) { toast(r.message || 'Could not load', true); return; }
+    $('lrows').innerHTML = r.rows.map(function (x) {
+      return '<tr data-id="' + esc(x.id) + '"><td><b>' + esc(x.doc_no) + '</b></td><td>' + fd(x.date) + '</td><td>' + esc(x.supplier) + '</td><td class="n">' + x.items + '</td><td class="n">' + f(Math.round(x.total)) + '</td>' +
+        '<td><span class="st ' + x.state + '">' + LAB[x.state].charAt(0) + LAB[x.state].slice(1).toLowerCase() + '</span></td><td><button class="btn sm" type="button">Open</button></td></tr>';
+    }).join('') || '<tr><td colspan="7" class="empty">No purchase order.</td></tr>';
+  }
+  $('tEd').onclick = function () { tab('ed'); };
+  $('tLs').onclick = function () { tab('ls'); };
+  var tl = null;
+  $('lq').addEventListener('input', function () { clearTimeout(tl); tl = setTimeout(list, 250); });
+  $('lst').addEventListener('change', list);
+  $('lrows').addEventListener('click', function (e) { var tr = e.target.closest('tr[data-id]'); if (!tr) return; if (dirty && !confirm('Changes are not saved. Open this order?')) return; open(tr.dataset.id); });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'F2') { e.preventDefault(); tab('ed'); if (editable()) { $('q').focus(); $('q').select(); } }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (editable()) save(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); if (!$('bPrint').hidden) $('bPrint').onclick(); }
+  });
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  var qid = (location.search.match(/[?&]id=([^&]+)/) || [])[1];
+  if (qid) open(decodeURIComponent(qid)); else fresh();
+})();
+</script>
 </body>
 </html>
 
-<!-- build: V154 build 2026-10-13 -->
+<!-- build: V229 build 2026-12-13 -->

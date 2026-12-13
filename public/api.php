@@ -4730,6 +4730,31 @@ case 'rdoc-cancel':
    Cancel: manager / owner (service check).
    ============================================================ */
 /* V227 — Stock on Hand (retail). Server-side search + paging; export only when Super Admin switched it on. */
+/* V229 — Purchase Orders (retail): only an order list, never stock / cost / supplier account. */
+case 'rpo-boot':
+  needLogin(); needRetail(); needRetailModule('po');
+  ok(\Aio\Services\RetailOrders::boot()+['build'=>trim((string)@file_get_contents(dirname(__DIR__).'/VERSION'))]);
+case 'rpo-list':
+  needLogin(); needRetail(); needRetailModule('po');
+  ok(['rows'=>\Aio\Services\RetailOrders::list($_GET)]);
+case 'rpo-get':
+  needLogin(); needRetail(); needRetailModule('po');
+  try{ ok(['po'=>\Aio\Services\RetailOrders::get((string)($_GET['id']??''))]); }catch(Throwable $e){ fail(retailMsg($e)); }
+case 'rpo-find':
+  needLogin(); needRetail(); needRetailModule('po');
+  ok(\Aio\Services\RetailOrders::find((string)($_GET['q']??'')) ?: ['rows'=>[],'exact'=>false]);
+case 'rpo-suggest':
+  needLogin(); needRetail(); needRetailModule('po');
+  ok(['rows'=>\Aio\Services\RetailOrders::suggest((string)($_GET['by']??''),(string)($_GET['department_id']??''))]);
+case 'rpo-save': case 'rpo-print': case 'rpo-approve': case 'rpo-cancel':
+  needLogin(); needRetail(); needRetailModule('po'); if(($_SERVER['REQUEST_METHOD']??'GET')!=='POST')fail('Use POST for this action.',405); csrf_json();
+  try{
+    $b=body(); $id=(string)($b['id']??'');
+    if($a==='rpo-save') ok(['po'=>\Aio\Services\RetailOrders::save($b)]);
+    if($a==='rpo-print') ok(['po'=>\Aio\Services\RetailOrders::printed($id)]);
+    if($a==='rpo-approve') ok(['po'=>\Aio\Services\RetailOrders::approve($id)]);
+    ok(['po'=>\Aio\Services\RetailOrders::cancel($id)]);
+  }catch(Throwable $e){ fail(retailMsg($e)); }
 case 'rstock-list':
   needLogin(); needRetail(); needRetailModule('inventory');
   try{
@@ -5048,4 +5073,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V228 build 2026-12-13
+// build: V229 build 2026-12-13

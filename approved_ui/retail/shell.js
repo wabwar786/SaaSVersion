@@ -124,7 +124,9 @@
      Pages, data and permissions stay as they are. When a screen is
      finished, take its key out of this list to show it again. */
   var HIDDEN = ['purchasing', 'grn', 'brands', 'uom', 'pricing', 'promotions', 'whatsapp', 'accounting',
-                'scale', 'batches', 'loyalty', 'expenses', 'fbr', 'staff', 'branches', 'activity'];
+                'scale', 'batches', 'loyalty', 'expenses', 'fbr', 'staff', 'branches', 'activity',
+                /* V229 — not used in retail for now (pages and data stay) */
+                'count', 'dayclose', 'wastage'];
   function groupOpen(g) { return g.items.some(function (it) { return it[0] === active; }); }
 
   var region = window.Region ? Region.current() : { flag: '🇵🇰', label: 'Pakistan' };
@@ -236,4 +238,4 @@
 
 /* build: V150 build 2026-10-12 */
 
-// build: V213 build 2026-11-25
+// build: V229 build 2026-12-13
