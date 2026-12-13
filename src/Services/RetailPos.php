@@ -598,7 +598,7 @@ final class RetailPos
                     shift_id,account_no,bill_seq,sale_total,return_total,void_count,void_total,pos_fee,client_ref)
                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(6),?,?,?,?,?,?,?,?,?)")
                 ->execute([$saleId, tenant_id(), site_id(), $billNo, $counter,
-                    ($user['id'] ?? null), (string)($user['full_name'] ?? 'Cashier'),
+                    ($user['id'] ?? null), (string)($user['full_name'] ?? 'Cashier') . (RetailCounter::superBy() !== '' ? ' (SA)' : ''),
                     $customerId, $custName, $priceLevel, \count($sale) + \count($rets),
                     $tot['subtotal'], $tot['discount'], $tot['tax'], $total,
                     $cash, $card, $change, $method, $status,
@@ -662,7 +662,7 @@ final class RetailPos
                 'paid_cash' => $cash, 'paid_card' => $card, 'change' => $change,
                 'payment_method' => $method, 'status' => $status,
                 'customer_name' => $custName, 'price_level' => $priceLevel,
-                'counter_name' => $counter, 'cashier_name' => (string)($user['full_name'] ?? 'Cashier'),
+                'counter_name' => $counter, 'cashier_name' => (string)($user['full_name'] ?? 'Cashier') . (RetailCounter::superBy() !== '' ? ' (SA)' : ''),
                 'sold_at' => (string)$pdo->query("SELECT DATE_FORMAT(NOW(),'%d-%m-%Y %H:%i')")->fetchColumn(),
                 'items' => $lines,
             ];
@@ -1160,4 +1160,4 @@ final class RetailPos
     }
 }
 
-// build: V232 build 2026-12-13
+// build: V233 build 2026-12-13

@@ -26,6 +26,7 @@ html,body{height:100%;overflow:hidden}
   border-radius:8px;background:var(--surface-2);font-size:12px;white-space:nowrap}
 .tb-chip b{font-weight:800}
 .tb-chip .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.tb-chip.sa{background:#fff4e5;border-color:#f0b35a;color:#9a5300;font-weight:800;letter-spacing:.04em}
 .tb-chip.bill b{font-size:15px;font-variant-numeric:tabular-nums}
 .tb-spacer{flex:1}
 .tb-clock{font-family:var(--display);font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
@@ -152,6 +153,7 @@ html,body{height:100%;overflow:hidden}
     <div class="tb-chip">Acc # <b id="acctNo">&mdash;</b></div>
     <div class="tb-chip bill">Bill No <b id="billNo">&mdash;</b></div>
     <div class="tb-chip" id="taxChip">Tax <b>incl.</b></div>
+    <div class="tb-chip sa" id="saChip" hidden title="Opened from the Super Admin panel (Login as)">SUPER ADMIN</div>
     <span class="tb-spacer"></span>
     <span class="perf" id="perf">&mdash;</span>
     <div class="tb-clock" id="clock">&mdash;</div>
@@ -597,6 +599,11 @@ function saveEdit(next){
 var pinCb=null,pinCancel=null,pinAction='';
 function needPin(action,what,amount,ok,cancel){
   if(!(SEC[action]&&SEC[action].on)){ ok('',''); return; }
+  if(BOOT.sa_by){ /* V233 — Super Admin: no password, approval is logged as Super Admin */
+    try{ var a=S.api('rpos-pin',{action:action,pin:'',item:what,amount:amount}); ok(a.approval,a.approver); }
+    catch(err){ flash(err.message,true); if(cancel)cancel(); }
+    return;
+  }
   pinAction=action; pinCb=ok; pinCancel=cancel||null; pinWhat={item:what,amount:amount};
   $('pinSub').textContent=(SEC[action].label||'')+' · '+what;
   $('pinIn').value=''; $('pinErr').hidden=true; openM('pinModal'); setTimeout(function(){$('pinIn').focus()},30);
@@ -941,6 +948,7 @@ $('btnPrint').onclick=function(){RetailPrint.print()};
   if(BOOT.logo){ $('logoMark').innerHTML='<img alt="" src="'+BOOT.logo+'">'; }
   $('cashierName').textContent=(BOOT.user&&BOOT.user.name)||'—';
   $('taxChip').innerHTML='Tax <b>'+(EXCL?'excl.':'incl.')+'</b>'+(FBR.on?' · <b>FBR</b>':'');
+  if(BOOT.sa_by){ $('saChip').hidden=false; $('saChip').title='Super Admin: '+BOOT.sa_by+' (checking only — every bill is real and is logged)'; }
   $('taxLab').textContent=EXCL?'Tax charged (added)':'Tax charged (incl.)';
   RetailPrint.init(BOOT);
   if(!BOOT.is_cashier){ gate('POS is for cashiers','Log in with a cashier user. Owners and managers see the bills in Sales / Invoices and Shift Closing History.',false); return; }
@@ -969,4 +977,4 @@ function gate(h,p,showOpen){ $('gateH').textContent=h; $('gateP').textContent=p;
 </body>
 </html>
 
-<!-- build: V232 build 2026-12-13 -->
+<!-- build: V233 build 2026-12-13 -->

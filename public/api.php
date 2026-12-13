@@ -4491,7 +4491,7 @@ case 'retail-boot':
   /* V231 — sale counter: cashier, own account, POS passwords (flags only), logo, FBR */
   $v231=[];try{
     $fc=FiscalService::settings();
-    $v231=['is_cashier'=>\Aio\Services\RetailCounter::isCashier(),'is_boss'=>\Aio\Services\RetailCounter::isBoss(),
+    $v231=['sa_by'=>\Aio\Services\RetailCounter::superBy(),'is_cashier'=>\Aio\Services\RetailCounter::isCashier(),'is_boss'=>\Aio\Services\RetailCounter::isBoss(),
            'security'=>\Aio\Services\RetailCounter::security(),'counters_v2'=>\Aio\Services\RetailCounter::list(),
            'fbr'=>['on'=>!empty($fc['enabled']),'pos_id'=>(string)($fc['pos_id']??''),'pos_fee'=>(!empty($fc['enabled'])&&strcasecmp((string)($fc['pos_fee']??'Off'),'On')===0)],
            'price_mode'=>\Aio\Services\TaxMode::current(),'denoms'=>\Aio\Services\RetailShift::DENOMS,
@@ -4717,7 +4717,7 @@ case 'rshift-close':
 case 'rshift-list':
   needLogin(); needRetail();
   if(!Auth::canModule('shift')&&!Auth::canModule('closing'))fail('You do not have access to shifts',403);
-  ok(['shifts'=>\Aio\Services\RetailShift::listOf((int)($_GET['limit']??200),['status'=>(string)($_GET['status']??''),'date'=>(string)($_GET['date']??'')])]);
+  ok(['shifts'=>\Aio\Services\RetailShift::listOf((int)($_GET['limit']??200),['status'=>(string)($_GET['status']??''),'date'=>(string)($_GET['date']??''),'mine'=>!empty($_GET['mine'])])]);
 
 /* ============================================================
    V231 — SALE COUNTER: counters (fixed to a PC), POS passwords,
@@ -5187,4 +5187,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V232 build 2026-12-13
+// build: V233 build 2026-12-13

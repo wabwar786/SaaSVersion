@@ -64,6 +64,7 @@
             <div class="f"><label>Counter</label><select id="oCounter"></select></div>
             <div class="f"><label>Account no.</label><input id="oAcct" readonly style="font-family:Consolas,monospace"></div>
             <div class="f"><label>Opening cash (in drawer)</label><input id="oCash" class="big" type="number" min="0" step="any" placeholder="0"></div>
+            <div class="f" id="oSa" hidden style="grid-column:1/-1;color:#9a5300;background:#fff4e5;border:1px solid #f0b35a;border-radius:6px;padding:7px 10px;font-size:12px;font-weight:600">Super Admin mode — this account is marked "Opened by Super Admin". Bills made here are real (stock and sale change).</div>
           </div>
           <div class="note" id="oNote">First bill will be <b>Bill # 0001</b>.</div>
           <div class="bd"><button class="btn primary wide" id="bOpen">Open account &amp; go to POS (Enter)</button></div>
@@ -118,6 +119,7 @@
   function load(){
     if(!S.online){ return; }
     if(!BOOT.is_cashier){ $('vNot').hidden=false; $('vList').hidden=true; return; }
+    if(BOOT.sa_by)$('oSa').hidden=false;
     try{ cur=S.api('rshift-current').shift; }catch(e){ cur=null; }
     if(cur&&cur.status!=='Open') cur=null;   /* V232: an old shift (before V231) is shown too, so it can be closed */
     $('vOpen').hidden=!!cur; $('vRun').hidden=!cur; $('vClose').hidden=!cur;
@@ -198,7 +200,7 @@
   };
 
   function paintList(){
-    var rows=[]; try{ rows=S.api('rshift-list&limit=30').shifts||[]; }catch(e){}
+    var rows=[]; try{ rows=S.api('rshift-list&limit=30&mine=1').shifts||[]; }catch(e){}
     $('lRows').innerHTML=rows.map(function(a){var s=a.summary||{},v=a.variance;
       return '<tr><td><b>'+esc(a.account_no)+'</b></td><td>'+esc(a.counter)+'</td><td>'+esc(a.date+' '+a.opened)+'</td><td>'+esc(a.closed?String(a.closed_at).slice(0,16):'—')+'</td>'+
         '<td class="n">'+(s.bills||0)+'</td><td class="n">'+n2(s.total)+'</td><td class="n">'+n2(a.expected)+'</td><td class="n">'+(a.counted==null?'—':n2(a.counted))+'</td>'+
@@ -214,4 +216,4 @@
 </body>
 </html>
 
-<!-- build: V232 build 2026-12-13 -->
+<!-- build: V233 build 2026-12-13 -->

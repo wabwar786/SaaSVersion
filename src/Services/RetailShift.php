@@ -126,10 +126,11 @@ final class RetailShift
             $sq->execute([site_id()]);
             $p->prepare(
                 "INSERT INTO cashier_shifts(id,tenant_id,site_id,shift_no,shift_seq,business_date,
-                     cashier_user_id,counter_name,counter_id,account_no,bill_seq,opened_at,opening_cash,status)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,0,NOW(6),?, 'OPEN')")
+                     cashier_user_id,counter_name,counter_id,account_no,bill_seq,opened_at,opening_cash,status,sa_by)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,0,NOW(6),?, 'OPEN',?)")
               ->execute([$id, tenant_id(), site_id(), $acct, (int)$sq->fetchColumn(), $date, $uid,
-                         (string)$c['name'], $counterId, $acct, $openingCash]);
+                         (string)$c['name'], $counterId, $acct, $openingCash,
+                         RetailCounter::superBy() !== '' ? \substr(RetailCounter::superBy(), 0, 160) : null]);   /* V233 */
 
             try { Audit::log('OPEN', 'shift', ['record_id' => $id, 'label' => $acct, 'new' => $openingCash]); }
             catch (\Throwable $e) {}
@@ -328,7 +329,7 @@ final class RetailShift
                   LEFT JOIN users u ON u.id = s.cashier_user_id
                  WHERE s.tenant_id=? AND s.site_id=? AND s.deleted_at IS NULL";
         $args = [tenant_id(), site_id()];
-        if (!RetailCounter::isBoss()) { $sql .= " AND s.cashier_user_id=?"; $args[] = self::uid(); }
+        if (!RetailCounter::isBoss() || !empty($f['mine'])) { $sql .= " AND s.cashier_user_id=?"; $args[] = self::uid(); }   /* V233 mine=1: My Account page */
         if (!empty($f['status'])) { $sql .= " AND s.status=?"; $args[] = \strtoupper((string)$f['status']) === 'OPEN' ? 'OPEN' : 'CLOSED'; }
         if (!empty($f['date']) && \preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$f['date'])) { $sql .= " AND s.business_date=?"; $args[] = $f['date']; }
         $sql .= " ORDER BY s.opened_at DESC LIMIT " . \max(1, \min(1000, $limit));
@@ -356,7 +357,8 @@ final class RetailShift
             'shift'      => (string)($s['account_no'] ?? '') ?: ((string)($s['shift_seq'] ?? '') !== '' ? (string)$s['shift_seq'] : (string)$s['shift_no']),
             'shift_no'   => (string)$s['shift_no'],
             'date'       => \substr((string)$s['opened_at'], 0, 10),
-            'cashier'    => (string)($s['cashier'] ?? ((Auth::user() ?: [])['full_name'] ?? '')),
+            'cashier'    => (string)($s['cashier'] ?? ((Auth::user() ?: [])['full_name'] ?? '')) . (!empty($s['sa_by']) ? ' (SA)' : ''),
+            'sa_by'      => (string)($s['sa_by'] ?? ''),   /* V233 — opened by Super Admin */
             'cashier_id' => (string)$s['cashier_user_id'],
             'mine'       => (string)$s['cashier_user_id'] === self::uid(),
             'counter'    => (string)($s['counter_name'] ?? ''),
@@ -381,4 +383,4 @@ final class RetailShift
     }
 }
 
-// build: V232 build 2026-12-13
+// build: V233 build 2026-12-13

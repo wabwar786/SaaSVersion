@@ -2,6 +2,13 @@
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
     {
+      "build": "V233 build 2026-12-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Super Admin \"Login as\" can use the whole retail software incl. the Sale Point (acts as owner + cashier). The account and its bills are marked (SA); no POS password is asked, and every void / return / discount is logged as Super Admin. Real cashiers are not changed."
+    },
+    {
       "build": "V232 build 2026-12-13",
       "for": [
         "RETAIL"

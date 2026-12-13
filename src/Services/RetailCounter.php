@@ -43,7 +43,7 @@ final class RetailCounter
         if (@\is_file($mark)) {
             /* The marker is per computer; a fresh database (restore) still
                needs the columns, so check ONE column cheaply. */
-            try { $p->query("SELECT client_ref FROM rtl_sales LIMIT 0"); self::$ready = true; return; }
+            try { $p->query("SELECT client_ref FROM rtl_sales LIMIT 0"); $p->query("SELECT sa_by FROM cashier_shifts LIMIT 0"); self::$ready = true; return; }
             catch (\Throwable $e) { @\unlink($mark); }
         }
         $cols = [];
@@ -58,7 +58,8 @@ final class RetailCounter
                                  'device_bound_at' => 'DATETIME(6) NULL', 'device_label' => 'VARCHAR(120) NULL'],
             'cashier_shifts' => ['account_no' => 'VARCHAR(40) NULL', 'counter_id' => 'CHAR(36) NULL',
                                  'bill_seq' => 'INT NOT NULL DEFAULT 0', 'closed_by_manager' => 'TINYINT NOT NULL DEFAULT 0',
-                                 'closed_by_name' => 'VARCHAR(160) NULL', 'denom_json' => 'TEXT NULL'],
+                                 'closed_by_name' => 'VARCHAR(160) NULL', 'denom_json' => 'TEXT NULL',
+                                 'sa_by' => 'VARCHAR(160) NULL'],
             'rtl_sales'      => ['shift_id' => 'CHAR(36) NULL', 'account_no' => 'VARCHAR(40) NULL', 'bill_seq' => 'INT NULL',
                                  'sale_total' => 'DECIMAL(14,4) NOT NULL DEFAULT 0', 'return_total' => 'DECIMAL(14,4) NOT NULL DEFAULT 0',
                                  'void_count' => 'INT NOT NULL DEFAULT 0', 'void_total' => 'DECIMAL(14,4) NOT NULL DEFAULT 0',
@@ -140,8 +141,24 @@ final class RetailCounter
     /* ============================ roles ============================ */
 
     /** A user with the Cashier role. Only cashiers open accounts and sell. */
+    /**
+     * V233 — Super Admin "Login as" (cloud only, for checking a business):
+     * the session acts as owner AND cashier, so every retail screen and the
+     * Sale Point can be used. Returns the Super Admin email, or '' when the
+     * session is a normal login.
+     */
+    public static function superBy(): string
+    {
+        if (\cfg('app.role') !== 'cloud') return '';
+        $im = Auth::impersonator();
+        if (!$im) return '';
+        if (!empty($im['exp']) && (int)$im['exp'] < \time()) return '';
+        return (string)($im['by'] ?? 'Super Admin') ?: 'Super Admin';
+    }
+
     public static function isCashier(?string $userId = null): bool
     {
+        if ($userId === null && self::superBy() !== '') return true;
         $uid = $userId ?? (string)((Auth::user() ?: [])['id'] ?? '');
         if ($uid === '') return false;
         try {
@@ -152,7 +169,7 @@ final class RetailCounter
         } catch (\Throwable $e) { return false; }
     }
 
-    public static function isBoss(): bool { return Auth::isManager() || Auth::isAdmin(); }
+    public static function isBoss(): bool { return Auth::isManager() || Auth::isAdmin() || self::superBy() !== ''; }
 
     /* ============================ counters ============================ */
 
@@ -314,6 +331,20 @@ final class RetailCounter
         $u = Auth::user() ?: [];
         $uid = (string)($u['id'] ?? '');
         $p = DB::pdo();
+        /* V233 — Super Admin needs no password; the approval is still logged
+           (Void / Return log shows "Super Admin (email)"). */
+        $sa = self::superBy();
+        if ($sa !== '') {
+            $shift = RetailShift::current();
+            $id = \uuid(); $approver = \substr('Super Admin (' . $sa . ')', 0, 160);
+            $p->prepare("INSERT INTO rtl_pin_log(id,tenant_id,site_id,action,ok,user_id,user_name,shift_id,account_no,counter_name,approver,item_name,amount)
+                         VALUES(?,?,?,?,1,?,?,?,?,?,?,?,?)")
+              ->execute([$id, tenant_id(), site_id(), $action, $uid, (string)($u['full_name'] ?? ''),
+                         $shift['id'] ?? null, $shift['account_no'] ?? null, $shift['counter_name'] ?? null,
+                         $approver, \substr((string)($ctx['item'] ?? ''), 0, 200),
+                         isset($ctx['amount']) ? (float)$ctx['amount'] : null]);
+            return ['approval' => $id, 'approver' => $approver];
+        }
         $q = $p->prepare("SELECT COUNT(*) FROM rtl_pin_log WHERE tenant_id=? AND user_id=? AND action=? AND ok=0
                             AND created_at > NOW(6) - INTERVAL " . self::LOCK_SECONDS . " SECOND");
         $q->execute([tenant_id(), $uid, $action]);
@@ -379,4 +410,4 @@ final class RetailCounter
     }
 }
 
-// build: V232 build 2026-12-13
+// build: V233 build 2026-12-13
