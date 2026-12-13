@@ -4857,6 +4857,10 @@ case 'ritems-group-add':
   needLogin(); needRetail(); needRetailModule('products'); if(($_SERVER['REQUEST_METHOD']??'GET')!=='POST')fail('Use POST for this action.',405); csrf_json();
   try{ $b=body(); ok(['row'=>\Aio\Services\RetailItems::addGroup((string)($b['kind']??''),(string)($b['name']??''),(string)($b['department_id']??''))]); }
   catch(Throwable $e){ fail(retailMsg($e)); }
+case 'ritems-unit-add':   /* V228 — "+" next to Unit on Item Creation (retail) */
+  needLogin(); needRetail(); needRetailModule('products'); if(($_SERVER['REQUEST_METHOD']??'GET')!=='POST')fail('Use POST for this action.',405); csrf_json();
+  try{ $b=body(); ok(['unit'=>\Aio\Services\RetailItems::addUnit((string)($b['code']??''),(string)($b['name']??''),(string)($b['type']??''))]); }
+  catch(Throwable $e){ fail(retailMsg($e)); }
 case 'ritems-discount-save':
   needLogin(); needRetail(); needRetailModule('products'); if(($_SERVER['REQUEST_METHOD']??'GET')!=='POST')fail('Use POST for this action.',405); csrf_json();
   try{ ok(['discounts'=>\Aio\Services\RetailItems::saveDiscount(body())]); }
@@ -5044,4 +5048,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V227 build 2026-12-13
+// build: V228 build 2026-12-13

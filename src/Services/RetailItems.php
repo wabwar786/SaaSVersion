@@ -127,6 +127,31 @@ final class RetailItems
         return ['id' => $id, 'name' => $name, 'department_id' => $deptId];
     }
 
+    /**
+     * V228 — "+" next to Unit on Item Creation: a unit for this business only.
+     * COUNT = whole numbers only at the POS; WEIGHT = decimals (1.250 KG).
+     * The code must not clash with a standard unit or one of this business.
+     */
+    public static function addUnit(string $code, string $name, string $type): array
+    {
+        $tid = tenant_id(); $p = DB::pdo();
+        $code = \strtoupper(\preg_replace('/\s+/', '', \trim($code)));
+        $name = \preg_replace('/\s+/', ' ', \trim($name));
+        $type = \strtoupper(\trim($type)) === 'WEIGHT' ? 'WEIGHT' : 'COUNT';
+        if ($code === '') throw new \RuntimeException('Enter the short code (e.g. DOZEN)');
+        if (!\preg_match('/^[A-Z0-9]{1,10}$/', $code)) throw new \RuntimeException('Short code: letters and numbers only, up to 10');
+        if ($name === '') throw new \RuntimeException('Enter the unit name');
+        if (\mb_strlen($name) > 40) throw new \RuntimeException('Unit name is too long');
+        $q = $p->prepare("SELECT id FROM units WHERE code=? AND (tenant_id=? OR tenant_id IS NULL) AND deleted_at IS NULL LIMIT 1");
+        $q->execute([$code, $tid]);
+        if ($q->fetch(PDO::FETCH_ASSOC)) throw new \RuntimeException("Unit $code already exists — choose it from the list");
+        $id = \uuid();
+        $p->prepare("INSERT INTO units(id,tenant_id,code,name,unit_type,base_unit_id,conversion_factor,decimal_places) VALUES(?,?,?,?,?,NULL,1,?)")
+          ->execute([$id, $tid, $code, $name, $type, $type === 'WEIGHT' ? 3 : 0]);
+        try { Audit::log('CREATE', 'retail_unit', ['id' => $id, 'label' => $code]); } catch (\Throwable $e) {}
+        return ['id' => $id, 'code' => $code, 'type' => $type];
+    }
+
     /* ======================= grid ======================= */
 
     /**
@@ -187,7 +212,7 @@ final class RetailItems
         $b->execute(\array_merge([tenant_id()], $ids));
         $codes = [];
         foreach ($b->fetchAll(PDO::FETCH_ASSOC) as $r) if (!isset($codes[$r['product_id']])) $codes[$r['product_id']] = $r['barcode'];
-        $u = $p->prepare("SELECT product_id, barcode, factor FROM rtl_product_uom WHERE tenant_id=? AND deleted_at IS NULL
+        $u = $p->prepare("SELECT product_id, barcode, factor, retail_price FROM rtl_product_uom WHERE tenant_id=? AND deleted_at IS NULL
                            AND product_id IN ($ph) ORDER BY created_at, id");
         $u->execute(\array_merge([tenant_id()], $ids));
         $box = [];
@@ -196,6 +221,7 @@ final class RetailItems
             $r['code'] = $codes[$r['id']] ?? '';
             $r['box_code'] = (string)($box[$r['id']]['barcode'] ?? '');
             $r['packing'] = isset($box[$r['id']]) ? (float)$box[$r['id']]['factor'] : 1.0;
+            $r['box_price'] = isset($box[$r['id']]) ? (float)$box[$r['id']]['retail_price'] : 0.0;   /* V228 */
             foreach (['cost_price', 'retail_price', 'stock_qty'] as $k) $r[$k] = (float)$r[$k];
         }
         return $rows;
@@ -264,6 +290,8 @@ final class RetailItems
         $sale = \round((float)($d['sale_price'] ?? 0), 2);
         $pack = (float)($d['packing'] ?? 1); if ($pack <= 0) $pack = 1;
         $box  = \trim((string)($d['box_code'] ?? ''));
+        /* V228 — box sale price (e.g. 6 packets: single 50, box 280). Empty / 0 = single price x box size. */
+        $boxPrice = \round((float)($d['box_price'] ?? 0), 2);
         $open = (float)($d['opening_qty'] ?? 0);
         $auto = !empty($d['auto']);
 
@@ -276,6 +304,7 @@ final class RetailItems
         if ($sale <= 0) throw new \RuntimeException('Enter the sale price');
         if ($cost < 0) throw new \RuntimeException('Cost price cannot be negative');
         if ($open < 0) throw new \RuntimeException('Opening qty cannot be negative');
+        if ($boxPrice < 0) throw new \RuntimeException('Box sale price cannot be negative');
         if ($box !== '' && $box === $code) throw new \RuntimeException('Box code must be different from the item code');
 
         $p = DB::pdo();
@@ -349,7 +378,8 @@ final class RetailItems
         }
 
         /* box code + packing size: one pack row (the one the POS reads for carton scans) */
-        DB::tx(function (PDO $p) use ($pid, $box, $pack, $sale, $cost, $tid) {
+        $boxSale = $boxPrice > 0 ? $boxPrice : \round($sale * $pack, 2);
+        DB::tx(function (PDO $p) use ($pid, $box, $pack, $boxSale, $cost, $tid) {
             $q = $p->prepare("SELECT id FROM rtl_product_uom WHERE tenant_id=? AND product_id=? AND deleted_at IS NULL
                                ORDER BY created_at, id LIMIT 1");
             $q->execute([$tid, $pid]);
@@ -360,11 +390,11 @@ final class RetailItems
             }
             if ($uid) {
                 $p->prepare("UPDATE rtl_product_uom SET barcode=?, factor=?, retail_price=?, cost_price=?, updated_at=NOW(6) WHERE id=?")
-                  ->execute([$box ?: null, $pack, \round($sale * $pack, 2), \round($cost * $pack, 2), $uid]);
+                  ->execute([$box ?: null, $pack, $boxSale, \round($cost * $pack, 2), $uid]);
             } else {
                 $p->prepare("INSERT INTO rtl_product_uom(id,tenant_id,product_id,unit_id,barcode,factor,cost_price,retail_price,is_default_purchase)
                              VALUES(?,?,?,NULL,?,?,?,?,0)")
-                  ->execute([\uuid(), $tid, $pid, $box ?: null, $pack, \round($cost * $pack, 2), \round($sale * $pack, 2)]);
+                  ->execute([\uuid(), $tid, $pid, $box ?: null, $pack, \round($cost * $pack, 2), $boxSale]);
             }
         });
         try { Audit::log($old ? 'UPDATE' : 'CREATE', 'retail_items', ['id' => $pid, 'label' => $code.' '.$name]); } catch (\Throwable $e) {}
@@ -471,4 +501,4 @@ final class RetailItems
     }
 }
 
-// build: V211 build 2026-11-25
+// build: V228 build 2026-12-13
