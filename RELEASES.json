@@ -2,6 +2,13 @@
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
     {
+      "build": "V234 build 2026-12-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Users & Access: the owner (and Super Admin through Login as) can create users, edit name / role, change passwords and disable / enable users from the retail screen. No retail screen mentions the restaurant any more; START_RETAIL.bat added for the shop PC."
+    },
+    {
       "build": "V233 build 2026-12-13",
       "for": [
         "RETAIL"

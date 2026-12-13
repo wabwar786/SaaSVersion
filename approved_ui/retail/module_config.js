@@ -616,7 +616,7 @@
       ],
       columns: [
         { label: 'Device', field: 'name', sub: 'model' },
-        { label: 'Type', field: 'type', format: 'tag', tags: { Receipt: 'ok', Label: 'info', Kitchen: 'neutral' } },
+        { label: 'Type', field: 'type', format: 'tag', tags: { Receipt: 'ok', Label: 'info' } },
         { label: 'Connection', field: 'connection' },
         { label: 'Assigned to', field: 'assigned_to' },
         { label: 'Status', field: 'status', format: 'tag', tags: { Online: 'ok', Offline: 'danger' } }
@@ -624,7 +624,7 @@
       fields: [
         { key: 'name', label: 'Device name', type: 'text', required: true, full: true },
         { key: 'model', label: 'Model', type: 'text', placeholder: 'Epson TM-T88' },
-        { key: 'type', label: 'Type', type: 'select', options: ['Receipt', 'Label', 'Kitchen'] },
+        { key: 'type', label: 'Type', type: 'select', options: ['Receipt', 'Label'] },
         { key: 'connection', label: 'Connection', type: 'select', options: ['USB', 'Network (IP)', 'Bluetooth', 'Serial'] },
         { key: 'assigned_to', label: 'Assigned to', type: 'text', placeholder: 'Counter 1' },
         { key: 'status', label: 'Status', type: 'select', options: ['Online', 'Offline'], default: 'Online' }
@@ -737,4 +737,4 @@
   };
 })();
 
-// build: V232 build 2026-12-13
+// build: V234 build 2026-12-13

@@ -105,7 +105,7 @@
   var br=(S.boot&&S.boot.branch)||'Main Branch';
   $('biz').innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'+
     cell('Business',esc(b.name))+cell('Branch',esc(br))+
-    cell('Industry',b.industry==='RETAIL'?'Supermarket / Retail':'Restaurant')+
+    cell('Industry','Supermarket / Retail')+
     cell('Slug',esc(b.slug||'—'))+'</div>';
   var r=(S.boot&&S.boot.region)||R.current();
   $('reg').innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'+
@@ -175,4 +175,4 @@
 </body>
 </html>
 
-<!-- build: V232 build 2026-12-13 -->
+<!-- build: V234 build 2026-12-13 -->

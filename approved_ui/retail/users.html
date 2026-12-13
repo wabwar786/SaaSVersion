@@ -5,6 +5,38 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Users &amp; Access · Retail OS</title>
 <link rel="stylesheet" href="shared.css">
+<style>
+[hidden]{display:none!important}
+.um{background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.um .ch{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line)}
+.um .ch h2{font-size:14px;margin:0}.um .sp{flex:1}.mu{color:var(--muted);font-size:12px}
+.um .tb{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.um .tb input,.um .tb select{height:30px;border:1px solid var(--line-strong);border-radius:5px;padding:0 8px;font:inherit;font-size:12px;background:var(--surface);color:var(--ink)}
+.um .tb input{width:280px;flex:0 0 auto}.um .tb select{width:auto;flex:0 0 auto;min-width:140px}
+.um table{width:100%;border-collapse:collapse}
+.um th{font-size:10.5px;color:var(--muted);text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:700}
+.um td{padding:0 10px;height:34px;border-bottom:1px solid var(--line);font-size:12.5px;white-space:nowrap}
+.um tr:last-child td{border-bottom:0}
+.um tbody tr:hover td{background:#f7faf9}
+.um tr.off td{color:var(--faint)}
+.um td.lg{font-family:Consolas,monospace;font-size:11.5px;color:var(--muted)}
+.um td.ac{text-align:right}
+.um td.ac a{color:var(--brand-ink);font-size:12px;font-weight:600;cursor:pointer;margin-left:12px;text-decoration:none}
+.um td.ac a:hover{text-decoration:underline}
+.um td.ac a.x{color:#b3261e}
+.um td.ac span{color:var(--faint);font-size:11.5px;margin-left:12px}
+.st{font-size:10.5px;font-weight:700;border-radius:3px;padding:1px 6px;border:1px solid}
+.st.a{color:#1f7a55;background:#eaf5f0;border-color:#c3e1d3}.st.d{color:#b3261e;background:#fbefed;border-color:#ebc4bf}
+.um .ft{font-size:11.5px;color:var(--muted);padding:8px 12px;border-top:1px solid var(--line);background:var(--surface-2)}
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fg label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:var(--muted)}
+.fg label i{font-style:normal;font-weight:400;color:var(--faint)}
+.fg input,.fg select{height:34px;border:1px solid var(--line-strong);border-radius:5px;padding:0 9px;font:inherit;font-weight:500;color:var(--ink);width:100%}
+.fg input[readonly]{background:var(--surface-2);color:var(--muted)}
+.rl{margin-top:12px;font-size:12px;color:var(--ink-2);border-left:3px solid var(--brand);padding:2px 0 2px 10px;line-height:1.5}
+.er{margin-top:10px;font-size:12px;color:#b3261e}
+.gate{padding:30px 16px;text-align:center;color:var(--muted);font-size:13px}
+</style>
 </head>
 <body>
 <div class="app">
@@ -12,56 +44,178 @@
   <main class="main">
     <header class="header">
       <button class="menu-btn" id="menuBtn">&#9776;</button>
-      <div class="header-title"><h1>Users &amp; Access</h1><p>Sign-in and what each role may do</p></div>
+      <div class="header-title"><h1>Users &amp; Access</h1><p>Who can sign in, and what each role may do</p></div>
       <div class="header-spacer"></div>
     </header>
     <div class="content">
-      <div class="note" style="margin-bottom:14px">
-        Roles are created with the business. Each role gets only the modules
-        that apply to a supermarket &mdash; the restaurant's KDS/Tables are not here at all.
+      <div class="um">
+        <div class="ch"><h2>Users</h2><span class="mu" id="cnt"></span><span class="sp"></span><button class="btn primary sm" id="bAdd" hidden>+ New user</button></div>
+        <div class="tb" id="tools">
+          <input id="q" placeholder="Search name, username, email or phone">
+          <select id="fRole"><option value="">All roles</option></select>
+          <select id="fSt"><option value="">All</option><option value="Active" selected>Active</option><option value="Disabled">Disabled</option></select>
+        </div>
+        <div id="gate" class="gate" hidden>Only the owner can see and change users.</div>
+        <table id="tbl"><thead><tr><th>Name</th><th>Username</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th></th></tr></thead>
+          <tbody id="rows"></tbody></table>
+        <div class="ft">A disabled user cannot sign in. His bills, accounts and khata entries stay in the reports. Users are not deleted.</div>
       </div>
-      <section class="panel">
-        <div class="panel-head"><div><h2>Roles and their permissions</h2><p>Default roles for the retail vertical</p></div></div>
-        <div class="panel-body flush"><div class="table-wrap"><table class="table">
-          <thead><tr><th>Role</th><th>What they can do</th></tr></thead>
-          <tbody id="roles"></tbody></table></div></div>
-      </section>
-      <section class="panel" style="margin-top:14px">
-        <div class="panel-head"><div><h2>Aap</h2><p>Is waqt logged-in user</p></div></div>
-        <div class="panel-body"><div id="me"></div></div>
-      </section>
-</div>
+
+      <div class="um" style="margin-top:14px">
+        <div class="ch"><h2>Roles</h2><span class="mu">what each role may do</span></div>
+        <table><thead><tr><th style="width:190px">Role</th><th>Screens</th></tr></thead><tbody id="roles"></tbody></table>
+      </div>
+    </div>
   </main>
 </div>
 <div class="scrim" id="scrim"></div>
+
+<div class="modal" id="mUser"><div class="dialog" style="width:min(560px,100%)">
+  <div class="dialog-head"><div><h3 id="uTitle">New user</h3><p id="uSub">The user signs in with the username (or email) and password</p></div><button class="close" data-close>&times;</button></div>
+  <div class="dialog-body">
+    <div class="fg">
+      <label>Full name<input id="uName" maxlength="120"></label>
+      <label><span>Phone <i>(optional)</i></span><input id="uPhone" maxlength="30"></label>
+      <label>Username<input id="uUser" maxlength="60" autocomplete="off"></label>
+      <label><span>Email <i>(optional)</i></span><input id="uEmail" maxlength="160" autocomplete="off"></label>
+      <label>Role<select id="uRole"></select></label>
+      <label>Branch<input id="uBranch" readonly></label>
+      <label id="lP1"><span>Password <i>(at least 6)</i></span><input id="uP1" type="password" autocomplete="new-password"></label>
+      <label id="lP2">Confirm password<input id="uP2" type="password" autocomplete="new-password"></label>
+    </div>
+    <div class="rl" id="uRl"></div>
+    <div class="er" id="uEr" hidden></div>
+  </div>
+  <div class="dialog-foot"><button class="btn" data-close>Cancel</button><button class="btn primary" id="uSave">Create user</button></div>
+</div></div>
+
+<div class="modal" id="mPw"><div class="dialog" style="width:min(420px,100%)">
+  <div class="dialog-head"><div><h3>Change password</h3><p id="pSub"></p></div><button class="close" data-close>&times;</button></div>
+  <div class="dialog-body"><div class="fg">
+    <label><span>New password <i>(at least 6)</i></span><input id="pP1" type="password" autocomplete="new-password"></label>
+    <label>Confirm<input id="pP2" type="password" autocomplete="new-password"></label>
+  </div><div class="er" id="pEr" hidden></div></div>
+  <div class="dialog-foot"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pSave">Change password</button></div>
+</div></div>
+
 <script src="region.js"></script>
 <script src="store.js"></script>
 <script src="retail_api.js"></script>
 <script src="shell.js" data-active="users"></script>
 <script>
 (function(){
-  var $=function(i){return document.getElementById(i)};
-  var S=window.RetailStore;
+  'use strict';
+  var $=function(i){return document.getElementById(i)}, S=window.RetailStore;
   function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-  var ROLES=[
-    ['Owner / Admin','Sab kuch'],
-    ['Store Manager','POS, catalog, pricing, stock, purchasing, khata, reports, staff, settings'],
-    ['Cashier','Shift, POS counter, khata sale, sales list, closing'],
-    ['Floor Staff','Products see, price, labels, stock count, scale items'],
-    ['Storekeeper','Stock, GRN, batches, transfer, count, write-off'],
-    ['Purchase Officer','Purchasing, POs, purchase return, suppliers, GRN']
-  ];
-  $('roles').innerHTML=ROLES.map(function(r){
-    return '<tr><td><b>'+esc(r[0])+'</b></td><td style="color:var(--muted)">'+esc(r[1])+'</td></tr>';
-  }).join('');
-  var u=(S.boot&&S.boot.user)||{name:'Demo User',modules:[]};
-  $('me').innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'+
-    '<div style="padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)">'+
-    '<span style="color:var(--muted);font-size:11px">Name</span><b style="display:block;margin-top:3px;font-family:var(--display);font-size:15px">'+esc(u.name||'')+'</b></div>'+
-    '<div style="padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)">'+
-    '<span style="color:var(--muted);font-size:11px">Modules allowed</span><b style="display:block;margin-top:3px;font-family:var(--display);font-size:15px">'+((u.modules||[]).length)+'</b></div></div>'+
-    '<p style="color:var(--muted);font-size:12px;margin-top:10px">Naye user banane aur permissions badalne ka screen next batch mein &mdash; currently roles business ke saath khud ban jate hain.</p>';
+  function toast(m,err){var t=$('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className='toast show'+(err?' err':'');clearTimeout(t._t);t._t=setTimeout(function(){t.className='toast'},err?3200:1900)}
+  function closeAll(){document.querySelectorAll('.modal.show').forEach(function(m){m.classList.remove('show')})}
+
+  var OWNER='Owner / Admin';
+  /* What each retail role may do (screens as named in the menu). */
+  var DESC={
+    'Owner / Admin':'Everything, including users and settings',
+    'Store Manager':'Sale counter (all accounts), catalog, pricing, stock, purchasing, customers, khata, reports, settings',
+    'Cashier':'Opening & Closing Shift, Retail POS Counter, Sales / Invoices, Customer Credit / Khata, Shift Closing. Opens and closes only his own account',
+    'Floor Staff':'Products, prices, shelf labels, stock count, scale items',
+    'Storekeeper':'Stock, goods received, batches, transfers, stock count, write-off',
+    'Purchase Officer':'Purchase orders, purchasing, purchase returns, suppliers, goods received'
+  };
+  var boot=S.boot||{}, me=(boot.user||{}), canEdit=!!(me.is_admin||(me.modules||[]).indexOf('users')>=0);
+  var users=[], roles=[], edit=null, pwFor=null;
+
+  function stOf(u){ return String(u.status||'').toLowerCase()==='active'?'Active':'Disabled'; }
+  function load(){
+    try{ var s=S.api('access-state').state||{}; users=s.users||[]; roles=(s.roles||[]).filter(function(r){return r.name!==OWNER||true}); }
+    catch(e){ toast(e.message,true); }
+    var rs=roles.map(function(r){return r.name}).sort();
+    $('fRole').innerHTML='<option value="">All roles</option>'+rs.map(function(n){return '<option>'+esc(n)+'</option>'}).join('');
+    $('roles').innerHTML=roles.slice().sort(function(a,b){return a.name===OWNER?-1:b.name===OWNER?1:a.name.localeCompare(b.name)}).map(function(r){
+      return '<tr><td><b>'+esc(r.name)+'</b></td><td class="mu" style="white-space:normal;padding:7px 10px">'+esc(DESC[r.name]||(r.modules.length+' screens'))+'</td></tr>';
+    }).join('');
+    paint();
+  }
+  function paint(){
+    $('bAdd').hidden=!canEdit;
+    if(!canEdit){ $('gate').hidden=false; $('tbl').hidden=true; $('tools').hidden=true; $('cnt').textContent=''; return; }
+    var q=$('q').value.trim().toLowerCase(), fr=$('fRole').value, fs=$('fSt').value;
+    var act=users.filter(function(u){return stOf(u)==='Active'}).length;
+    $('cnt').textContent=users.length+' users · '+act+' active · '+(users.length-act)+' disabled';
+    var list=users.filter(function(u){
+      if(fr&&u.role!==fr)return false; if(fs&&stOf(u)!==fs)return false;
+      if(q&&[u.name,u.username,u.email,u.phone].join(' ').toLowerCase().indexOf(q)<0)return false; return true;
+    }).sort(function(a,b){ if((a.role===OWNER)!==(b.role===OWNER))return a.role===OWNER?-1:1; return String(a.name).localeCompare(String(b.name)); });
+    $('rows').innerHTML=list.map(function(u){
+      var on=stOf(u)==='Active', own=u.role===OWNER, self=u.id===me.id, a='';
+      a+='<a data-e="'+u.id+'">Edit</a><a data-p="'+u.id+'">Password</a>';
+      if(own) a+='<span>owner</span>';
+      else if(self) a+='<span>you</span>';
+      else a+=on?'<a class="x" data-s="'+u.id+'" data-v="SUSPENDED">Disable</a>':'<a data-s="'+u.id+'" data-v="ACTIVE">Enable</a>';
+      return '<tr class="'+(on?'':'off')+'"><td><b>'+esc(u.name)+'</b></td><td class="lg">'+esc(u.username||'—')+'</td><td class="lg">'+esc(u.email||'—')+'</td><td>'+esc(u.phone||'—')+'</td>'+
+        '<td>'+esc(u.role||'—')+'</td><td><span class="st '+(on?'a':'d')+'">'+(on?'Active':'Disabled')+'</span></td><td class="ac">'+a+'</td></tr>';
+    }).join('')||'<tr><td colspan="7" class="mu" style="text-align:center;height:48px">No users match</td></tr>';
+  }
+  function err(id,m){ $(id).textContent=m; $(id).hidden=!m; }
+  function roleNote(){ var n=$('uRole').value; $('uRl').innerHTML='<b>'+esc(n)+':</b> '+esc(DESC[n]||''); }
+  function openUser(u){
+    edit=u||null; err('uEr','');
+    var isOwn=!!(u&&u.role===OWNER);
+    var opts=roles.map(function(r){return r.name}).filter(function(n){return n!==OWNER||isOwn}).sort();
+    $('uRole').innerHTML=opts.map(function(n){return '<option>'+esc(n)+'</option>'}).join('');
+    $('uTitle').textContent=u?'Edit user':'New user';
+    $('uSub').textContent=u?'Username cannot be changed. Use Password to set a new password.':'The user signs in with the username (or email) and password';
+    $('uName').value=u?u.name:''; $('uPhone').value=u?(u.phone||''):''; $('uEmail').value=u?(u.email||''):'';
+    $('uUser').value=u?(u.username||''):''; $('uUser').readOnly=!!u;
+    $('uRole').value=u?u.role:(opts.indexOf('Cashier')>=0?'Cashier':opts[0]); $('uRole').disabled=isOwn;
+    $('uBranch').value=u?(u.branch||'All branches'):(boot.branch||'Main Branch');
+    $('lP1').hidden=$('lP2').hidden=!!u; $('uP1').value=$('uP2').value='';
+    $('uSave').textContent=u?'Save':'Create user'; roleNote();
+    $('mUser').classList.add('show'); setTimeout(function(){$('uName').focus()},40);
+  }
+  $('uRole').onchange=roleNote;
+  $('uEmail').oninput=function(){ if(!edit&&!$('uUser')._t){ $('uUser').value=$('uEmail').value.split('@')[0].replace(/[^A-Za-z0-9._-]/g,''); } };
+  $('uUser').oninput=function(){ $('uUser')._t=true; };
+  $('uSave').onclick=function(){
+    var name=$('uName').value.trim(), un=$('uUser').value.trim(), em=$('uEmail').value.trim(), role=$('uRole').value;
+    if(name.length<2)return err('uEr','Write the full name.');
+    if(!edit){
+      if(!/^[A-Za-z0-9._-]{3,60}$/.test(un))return err('uEr','Username: 3–60 letters, numbers, dot, dash or underscore (no spaces).');
+      if($('uP1').value.length<6)return err('uEr','Password must be at least 6 characters.');
+      if($('uP1').value!==$('uP2').value)return err('uEr','The two passwords are not the same.');
+    }
+    if(em&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return err('uEr','That email does not look right. Leave it blank if there is none.');
+    var r=roles.filter(function(x){return x.name===role})[0]||{modules:[]};
+    var body={name:name,email:em,phone:$('uPhone').value.trim(),role:role,modules:r.modules};
+    try{
+      if(edit){ body.id=edit.id; S.api('user-update',body); toast('Saved'); }
+      else{ body.username=un; body.password=$('uP1').value; S.api('user-create',body); toast(name+' can now sign in'); }
+      closeAll(); load();
+    }catch(e){ err('uEr',e.message); }
+  };
+  function openPw(u){ pwFor=u; err('pEr',''); $('pSub').textContent=u.name+' ('+(u.username||u.email)+')'; $('pP1').value=$('pP2').value=''; $('mPw').classList.add('show'); setTimeout(function(){$('pP1').focus()},40); }
+  $('pSave').onclick=function(){
+    if($('pP1').value.length<6)return err('pEr','Password must be at least 6 characters.');
+    if($('pP1').value!==$('pP2').value)return err('pEr','The two passwords are not the same.');
+    try{ S.api('user-password',{id:pwFor.id,password:$('pP1').value}); closeAll(); toast('Password changed for '+pwFor.name); }
+    catch(e){ err('pEr',e.message); }
+  };
+  $('rows').onclick=function(e){
+    var t=e.target.closest('a'); if(!t)return;
+    var id=t.getAttribute('data-e')||t.getAttribute('data-p')||t.getAttribute('data-s');
+    var u=users.filter(function(x){return x.id===id})[0]; if(!u)return;
+    if(t.hasAttribute('data-e'))return openUser(u);
+    if(t.hasAttribute('data-p'))return openPw(u);
+    var v=t.getAttribute('data-v');
+    if(v==='SUSPENDED'&&!confirm('Disable '+u.name+'? He will not be able to sign in. His bills stay in the reports.'))return;
+    try{ S.api('user-status',{id:u.id,status:v}); toast(u.name+(v==='ACTIVE'?' enabled':' disabled')); load(); }catch(err2){ toast(err2.message,true); }
+  };
+  $('bAdd').onclick=function(){openUser(null)};
+  $('q').oninput=$('fRole').onchange=$('fSt').onchange=paint;
+  document.addEventListener('click',function(e){if(e.target.closest('[data-close]'))closeAll()});
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape')closeAll(); if(e.key==='Enter'&&e.target.closest('#mUser'))$('uSave').click(); if(e.key==='Enter'&&e.target.closest('#mPw'))$('pSave').click(); });
+  load();
 })();
 </script>
 </body>
 </html>
+
+<!-- build: V234 build 2026-12-13 -->
