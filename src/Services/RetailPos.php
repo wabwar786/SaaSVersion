@@ -478,6 +478,7 @@ final class RetailPos
             }
         }
         /* FBR — AFTER the bill is saved. Never stops the bill. */
+        if (!empty($res['repeat'])) { $res['fbr'] = $res['fbr_saved']; unset($res['fbr_saved']); return $res; }
         $res['fbr'] = RetailFiscal::afterSale((string)$res['id']);
         return $res;
     }
@@ -501,6 +502,15 @@ final class RetailPos
                 }
             }
 
+            /* Same bill sent twice (F5 pressed again after a network hiccup, or the
+               answer was lost): the screen sends the same client_ref, and the bill
+               already saved is returned — never a second bill. */
+            $cref = \substr(\preg_replace('/[^A-Za-z0-9\-]/', '', (string)($d['client_ref'] ?? '')), 0, 40);
+            if ($cref !== '') {
+                $dq = $pdo->prepare("SELECT id FROM rtl_sales WHERE shift_id=? AND client_ref=? LIMIT 1");
+                $dq->execute([$shift['id'], $cref]);
+                if ($sid0 = $dq->fetchColumn()) return self::savedShape((string)$sid0, true);
+            }
             $sale  = \array_values(\array_filter($clean, fn($l) => $l['kind'] === 'SALE'));
             $voids = \array_values(\array_filter($clean, fn($l) => $l['kind'] === 'VOID'));
             $rets  = self::resolveReturns($pdo, $all, true);
@@ -585,15 +595,15 @@ final class RetailPos
                 "INSERT INTO rtl_sales(id,tenant_id,site_id,bill_no,counter_name,cashier_user_id,cashier_name,
                     customer_id,customer_name,price_level,line_count,subtotal,discount,tax_amount,total,
                     paid_cash,paid_card,change_amount,payment_method,status,sold_at,
-                    shift_id,account_no,bill_seq,sale_total,return_total,void_count,void_total,pos_fee)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(6),?,?,?,?,?,?,?,?)")
+                    shift_id,account_no,bill_seq,sale_total,return_total,void_count,void_total,pos_fee,client_ref)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(6),?,?,?,?,?,?,?,?,?)")
                 ->execute([$saleId, tenant_id(), site_id(), $billNo, $counter,
                     ($user['id'] ?? null), (string)($user['full_name'] ?? 'Cashier'),
                     $customerId, $custName, $priceLevel, \count($sale) + \count($rets),
                     $tot['subtotal'], $tot['discount'], $tot['tax'], $total,
                     $cash, $card, $change, $method, $status,
                     $shift['id'], $acct, $seq, $tot['sale_total'], $tot['return_total'],
-                    \count($voids), $tot['void_total'], $tot['pos_fee']]);
+                    \count($voids), $tot['void_total'], $tot['pos_fee'], $cref !== '' ? $cref : null]);
 
             $ins = $pdo->prepare(
                 "INSERT INTO rtl_sale_items(id,tenant_id,sale_id,product_id,product_name,unit_code,
@@ -657,6 +667,34 @@ final class RetailPos
                 'items' => $lines,
             ];
         });
+    }
+
+    /** A saved bill in the same shape saveSale() returns (for a repeated F5). */
+    private static function savedShape(string $id, bool $repeat): array
+    {
+        $q = DB::pdo()->prepare("SELECT * FROM rtl_sales WHERE id=? AND tenant_id=?");
+        $q->execute([$id, tenant_id()]);
+        $s = $q->fetch(PDO::FETCH_ASSOC);
+        $i = DB::pdo()->prepare("SELECT * FROM rtl_sale_items WHERE sale_id=? AND tenant_id=? ORDER BY FIELD(line_kind,'SALE','RETURN','VOID'), created_at");
+        $i->execute([$id, tenant_id()]);
+        $items = [];
+        foreach ($i->fetchAll(PDO::FETCH_ASSOC) as $l) {
+            $items[] = ['kind' => $l['line_kind'], 'product_id' => $l['product_id'], 'name' => $l['product_name'], 'code' => (string)$l['item_code'],
+                'unit_code' => (string)$l['unit_code'], 'qty' => (float)$l['qty'], 'unit_price' => (float)$l['unit_price'], 'discount' => (float)$l['discount'],
+                'tax_type' => (string)$l['tax_type'], 'tax_rate' => (float)$l['tax_rate'], 'tax' => (float)$l['tax_amount'], 'paid' => (float)$l['line_total'],
+                'ref_bill_no' => (string)$l['ref_bill_no'], 'approved_by' => (string)$l['approved_by']];
+        }
+        $seq = (int)$s['bill_seq'];
+        $fbr = ['status' => (string)($s['fbr_status'] ?: 'NONE'), 'invoice_no' => (string)$s['fbr_invoice_no'], 'credit_no' => (string)$s['fbr_credit_no'],
+                'qr' => $s['fbr_invoice_no'] ? Qr::matrix((string)$s['fbr_invoice_no']) : null, 'credit_qr' => $s['fbr_credit_no'] ? Qr::matrix((string)$s['fbr_credit_no']) : null];
+        return ['id' => $id, 'bill_no' => $s['bill_no'], 'bill_seq' => $seq, 'bill_label' => \sprintf('%04d', $seq), 'account_no' => $s['account_no'],
+            'next_bill' => \sprintf('%04d', $seq + 1), 'subtotal' => (float)$s['subtotal'], 'discount' => (float)$s['discount'], 'tax' => (float)$s['tax_amount'],
+            'sale_total' => (float)$s['sale_total'], 'return_total' => (float)$s['return_total'], 'void_total' => (float)$s['void_total'],
+            'void_count' => (int)$s['void_count'], 'pos_fee' => (float)$s['pos_fee'], 'total' => (float)$s['total'],
+            'paid_cash' => (float)$s['paid_cash'], 'paid_card' => (float)$s['paid_card'], 'change' => (float)$s['change_amount'],
+            'payment_method' => $s['payment_method'], 'status' => $s['status'], 'customer_name' => $s['customer_name'], 'price_level' => $s['price_level'],
+            'counter_name' => $s['counter_name'], 'cashier_name' => $s['cashier_name'],
+            'sold_at' => \date('d-m-Y H:i', \strtotime((string)$s['sold_at'])), 'items' => $items, 'repeat' => $repeat, 'fbr_saved' => $fbr];
     }
 
     /**
@@ -1122,4 +1160,4 @@ final class RetailPos
     }
 }
 
-// build: V231 build 2026-12-13
+// build: V232 build 2026-12-13

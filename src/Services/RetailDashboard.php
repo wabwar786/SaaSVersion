@@ -64,6 +64,12 @@ final class RetailDashboard
         $g->execute([$tid, $sid, $a, $b]);
         $gp = $g->fetch(PDO::FETCH_ASSOC) ?: [];
         $total = (float)($s['total'] ?? 0); $rt = (float)($ret['t'] ?? 0);
+        /* V231 — returns made at the POS (F12) are inside the bills (already out of
+           the total); show them in Returns too. */
+        $pr = $pdo->prepare("SELECT COALESCE(SUM(return_total),0) t, COALESCE(SUM(return_total>0),0) n FROM rtl_sales
+              WHERE tenant_id=? AND site_id=? AND deleted_at IS NULL AND status<>'Void' AND sold_at >= ? AND sold_at < ? + INTERVAL 1 DAY");
+        $pr->execute([$tid, $sid, $a, $b]);
+        $posRet = $pr->fetch(PDO::FETCH_ASSOC) ?: ['t' => 0, 'n' => 0];
         $bills = (int)($s['bills'] ?? 0);
         return [
             'net' => \round($total - $rt, 2), 'gross' => \round($total, 2), 'bills' => $bills,
@@ -71,7 +77,7 @@ final class RetailDashboard
             'profit' => \round((float)($gp['gp'] ?? 0), 2), 'profit_base' => \round((float)($gp['costed'] ?? 0), 2),
             'cash' => \round((float)($s['cash'] ?? 0), 2), 'card' => \round((float)($s['card'] ?? 0), 2),
             'credit' => \round((float)($s['credit'] ?? 0), 2), 'credit_bills' => (int)($s['credit_bills'] ?? 0),
-            'returns' => \round($rt, 2), 'return_bills' => (int)($ret['n'] ?? 0),
+            'returns' => \round($rt + (float)$posRet['t'], 2), 'return_bills' => (int)($ret['n'] ?? 0) + (int)$posRet['n'],
         ];
     }
 
@@ -206,17 +212,25 @@ final class RetailDashboard
     {
         $q = $pdo->prepare("SELECT s.*, u.full_name FROM cashier_shifts s LEFT JOIN users u ON u.id=s.cashier_user_id
               WHERE s.tenant_id=? AND s.site_id=? AND s.deleted_at IS NULL AND (s.status='OPEN' OR s.closed_at >= CURDATE())
-           ORDER BY s.status='OPEN' DESC, s.opened_at");
+           ORDER BY s.status='OPEN' DESC, s.opened_at DESC");
         $q->execute([tenant_id(), site_id()]);
         $out = [];
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $s) {
-            $sum = RetailShift::summary($s);
-            $l = $pdo->prepare("SELECT MAX(sold_at) FROM rtl_sales WHERE tenant_id=? AND site_id=? AND cashier_user_id=? AND deleted_at IS NULL AND sold_at >= ?");
-            $l->execute([tenant_id(), site_id(), $s['cashier_user_id'], $s['opened_at']]);
             $open = $s['status'] === 'OPEN';
-            $out[] = ['counter' => (string)($s['counter_name'] ?: 'Counter'), 'cashier' => (string)($s['full_name'] ?? ''), 'shift_no' => (string)$s['shift_no'],
-                      'opened' => (string)$s['opened_at'], 'closed' => (string)($s['closed_at'] ?? ''), 'bills' => $sum['bills'], 'sale' => $sum['total'],
-                      'cash' => $open ? $sum['expected'] : 0.0, 'last' => (string)($l->fetchColumn() ?: ''), 'open' => $open];
+            /* V232 — a closed account uses the figures saved at closing (no recount) */
+            $sum = (!$open && !empty($s['snapshot_json'])) ? (\json_decode((string)$s['snapshot_json'], true) ?: RetailShift::summary($s)) : RetailShift::summary($s);
+            if (!empty($s['account_no'])) {   /* V231 account: its OWN last bill */
+                $l = $pdo->prepare("SELECT MAX(sold_at) FROM rtl_sales WHERE tenant_id=? AND shift_id=? AND deleted_at IS NULL");
+                $l->execute([tenant_id(), $s['id']]);
+            } else {
+                $l = $pdo->prepare("SELECT MAX(sold_at) FROM rtl_sales WHERE tenant_id=? AND site_id=? AND cashier_user_id=? AND deleted_at IS NULL AND sold_at >= ?"
+                                   . ($s['closed_at'] ? " AND sold_at <= ?" : ""));
+                $l->execute(\array_merge([tenant_id(), site_id(), $s['cashier_user_id'], $s['opened_at']], $s['closed_at'] ? [$s['closed_at']] : []));
+            }
+            $out[] = ['counter' => (string)($s['counter_name'] ?: 'Counter'), 'cashier' => (string)($s['full_name'] ?? ''),
+                      'shift_no' => (string)(($s['account_no'] ?? '') ?: $s['shift_no']),
+                      'opened' => (string)$s['opened_at'], 'closed' => (string)($s['closed_at'] ?? ''), 'bills' => (int)($sum['bills'] ?? 0), 'sale' => (float)($sum['total'] ?? 0),
+                      'cash' => $open ? (float)$sum['expected'] : 0.0, 'last' => (string)($l->fetchColumn() ?: ''), 'open' => $open];
         }
         return $out;
     }
@@ -261,4 +275,4 @@ final class RetailDashboard
     }
 }
 
-// build: V231 build 2026-12-13
+// build: V232 build 2026-12-13

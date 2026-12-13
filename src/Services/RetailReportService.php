@@ -104,7 +104,7 @@ final class RetailReportService
         RetailCounter::ensureSchema();   /* V231: line_kind column */
         return "$a.tenant_id = ? AND $a.site_id = ? AND $a.deleted_at IS NULL
                 AND $a.status NOT IN ('Refunded','Void')
-                AND DATE($a.sold_at) BETWEEN ? AND ?";
+                AND $a.sold_at >= ? AND $a.sold_at < DATE_ADD(?, INTERVAL 1 DAY)";   /* V232: uses the date index */
     }
     private static function billArgs(string $f, string $t): array
     {
@@ -145,7 +145,7 @@ final class RetailReportService
         $rows = self::q(
             "SELECT DATE(s.sold_at) d, COUNT(*) bills,
                     SUM(s.subtotal) gross, SUM(s.discount) discount,
-                    SUM(s.tax_amount) tax, SUM(s.total) net,
+                    SUM(s.tax_amount) tax, SUM(s.total + s.return_total) net, SUM(s.return_total) pos_ret,
                     SUM(CASE WHEN s.payment_method<>'CREDIT' THEN s.paid_cash - s.change_amount ELSE 0 END) cash, SUM(s.paid_card) card,
                     SUM(CASE WHEN s.payment_method='CREDIT' THEN s.total ELSE 0 END) credit
                FROM rtl_sales s
@@ -175,7 +175,9 @@ final class RetailReportService
         \krsort($byDay);
         $rows = [];
         foreach ($byDay as $d0 => $r) {
-            $r['returns'] = \round((float)($ret[$d0]['r'] ?? 0), 2);
+            /* V231 returns are lines inside POS bills (F12); older ones are RET documents */
+            $r['returns'] = \round((float)($ret[$d0]['r'] ?? 0) + (float)($r['pos_ret'] ?? 0), 2);
+            unset($r['pos_ret']);
             $r['cash']    = \round((float)$r['cash'] - (float)($ret[$d0]['cr'] ?? 0), 2);
             $r['after']   = \round((float)$r['net'] - $r['returns'], 2);
             $rows[] = $r;
@@ -688,25 +690,33 @@ final class RetailReportService
 
     private static function r_fast_slow(string $f, string $t): array
     {
+        /* V232 — the sale of the chosen dates only (before: the dates were on the
+           bill join but not on the lines, so every item counted ALL its sales ever),
+           and summed once per item first — 60k items x lakhs of lines no longer
+           joined row by row (the report took more than 30 s). */
         $rows = self::q(
             "SELECT p.name item, COALESCE(d.name,'-') department,
-                    COALESCE(SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)),0) sold_qty,
-                    COALESCE(SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END)),0) amount,
-                    p.stock_qty on_hand
+                    COALESCE(x.sold_qty,0) sold_qty, COALESCE(x.amount,0) amount, p.stock_qty on_hand
                FROM rtl_products p
                LEFT JOIN rtl_departments d ON d.id = p.department_id
-               LEFT JOIN rtl_sale_items i ON i.product_id = p.id
-               LEFT JOIN rtl_sales s ON s.id = i.sale_id AND " . self::billWhere() . "
+               LEFT JOIN (
+                    SELECT i.product_id,
+                           SUM(CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END) sold_qty,
+                           SUM(CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END) amount
+                      FROM rtl_sales s JOIN rtl_sale_items i ON i.sale_id = s.id
+                     WHERE " . self::billWhere() . "
+                     GROUP BY i.product_id
+               ) x ON x.product_id = p.id
               WHERE p.tenant_id = ? AND p.deleted_at IS NULL
-              GROUP BY p.id ORDER BY sold_qty DESC",
+              ORDER BY sold_qty DESC, p.name",
             \array_merge(self::billArgs($f, $t), [tenant_id()]));
 
         return self::shape('Fast / slow movers',
             [['k'=>'item','l'=>'Item'],['k'=>'department','l'=>'Department'],
-             ['k'=>'sold_qty','l'=>'Bika (qty)','n'=>1],['k'=>'amount','l'=>'Amount','n'=>1],
+             ['k'=>'sold_qty','l'=>'Sold (qty)','n'=>1],['k'=>'amount','l'=>'Amount','n'=>1],
              ['k'=>'on_hand','l'=>'On hand','n'=>1]],
             $rows, self::sum($rows, ['sold_qty','amount','on_hand']),
-            'Upar wale tez chalne wale, neeche wale susth.');
+            'Fast movers at the top, slow ones at the bottom.');
     }
 
     private static function r_margin(string $f, string $t): array
@@ -904,4 +914,4 @@ final class RetailReportService
     }
 }
 
-// build: V231 build 2026-12-13
+// build: V232 build 2026-12-13

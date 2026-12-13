@@ -119,7 +119,7 @@
     if(!S.online){ return; }
     if(!BOOT.is_cashier){ $('vNot').hidden=false; $('vList').hidden=true; return; }
     try{ cur=S.api('rshift-current').shift; }catch(e){ cur=null; }
-    if(cur&&!(cur.account_no&&cur.account_no.indexOf('-')>0&&cur.status==='Open')) cur=null;
+    if(cur&&cur.status!=='Open') cur=null;   /* V232: an old shift (before V231) is shown too, so it can be closed */
     $('vOpen').hidden=!!cur; $('vRun').hidden=!cur; $('vClose').hidden=!cur;
     if(cur) paintRun(); else paintOpen();
     paintList();
@@ -143,7 +143,7 @@
   function acctPreview(){
     var o=$('oCounter').selectedOptions[0]; if(!o){$('oAcct').value='';return}
     var d=new Date(), ymd=String(d.getFullYear()).slice(2)+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
-    $('oAcct').value=o.getAttribute('data-code')+'-'+ymd+'-…';
+    $('oAcct').value=o.getAttribute('data-code')+(BOOT.acct_tag||'')+'-'+ymd+'-…';
   }
   $('oCounter').addEventListener('change',acctPreview);
   function doOpen(){
@@ -161,6 +161,7 @@
   function paintRun(){
     var s=cur.summary||{};
     $('rHead').textContent=cur.account_no+' · '+cur.counter+' · '+cur.cashier+' · since '+cur.opened;
+    if(cur.legacy) $('rHead').textContent+=' · OLD SHIFT (before the update) — close it, then open your account';
     var range=s.first_bill?(' ('+String(s.first_bill).padStart(4,'0')+' – '+String(s.last_bill).padStart(4,'0')+')'):'';
     $('rKv').innerHTML=
       '<span>Opening cash</span><b>'+n2(cur.opening)+'</b>'+
@@ -213,4 +214,4 @@
 </body>
 </html>
 
-<!-- build: V231 build 2026-12-13 -->
+<!-- build: V232 build 2026-12-13 -->

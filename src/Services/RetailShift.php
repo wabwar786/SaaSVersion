@@ -110,7 +110,12 @@ final class RetailShift
             $nq = $p->prepare("SELECT COUNT(*) FROM cashier_shifts WHERE counter_id=? AND tenant_id=? AND business_date=?");
             $nq->execute([$counterId, tenant_id(), $date]);
             $n = (int)$nq->fetchColumn() + 1;
-            $base = \strtoupper((string)$c['code']) . '-' . \date('ymd', \strtotime($date)) . '-';
+            /* V232 — an account opened ONLINE always gets a "W" after the counter
+               code (C1W-261213-1). The shop PC (offline) keeps C1-261213-1. So the
+               numbers made on the two sides can never clash when they sync — even
+               if the shop PC is installed later the same day. */
+            $tag = (string)($GLOBALS['config']['app']['role'] ?? '') === 'cloud' ? 'W' : '';
+            $base = \strtoupper((string)$c['code']) . $tag . '-' . \date('ymd', \strtotime($date)) . '-';
             /* The number must never repeat (sync / restore) — step up if taken. */
             $chk = $p->prepare("SELECT 1 FROM cashier_shifts WHERE site_id=? AND account_no=? LIMIT 1");
             while (true) { $chk->execute([site_id(), $base . $n]); if (!$chk->fetchColumn()) break; $n++; }
@@ -347,6 +352,7 @@ final class RetailShift
         return [
             'id'         => (string)$s['id'],
             'account_no' => (string)($s['account_no'] ?? '') ?: (string)$s['shift_no'],
+            'legacy'     => (string)($s['account_no'] ?? '') === '',   /* opened before V231 */
             'shift'      => (string)($s['account_no'] ?? '') ?: ((string)($s['shift_seq'] ?? '') !== '' ? (string)$s['shift_seq'] : (string)$s['shift_no']),
             'shift_no'   => (string)$s['shift_no'],
             'date'       => \substr((string)$s['opened_at'], 0, 10),
@@ -375,4 +381,4 @@ final class RetailShift
     }
 }
 
-// build: V231 build 2026-12-13
+// build: V232 build 2026-12-13

@@ -2,6 +2,13 @@
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
     {
+      "build": "V232 build 2026-12-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Retail audit: a bill can never be saved twice (F5 again after a lost answer returns the same bill); online accounts of a shop that also has a shop PC get a W tag (C1W-...) so numbers never clash when they sync; shifts left open from before the update can be closed; 10 wrong POS passwords lock that action until the owner sets it again; Fast/slow report fixed (was all-time and took 30 s+); reports use the date index; Daily sales summary and Dashboard show POS returns; dashboard counter rows show each account's own last bill. Includes V231."
+    },
+    {
       "build": "V231 build 2026-12-13",
       "for": [
         "RETAIL"

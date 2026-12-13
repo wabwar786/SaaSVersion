@@ -79,7 +79,7 @@
     var sale=0,exp=0,vr=0,open=0;
     $('rows').innerHTML=rows.map(function(a,i){var s=a.summary||{},v=a.variance; sale+=Number(s.total||0); exp+=Number(a.expected||0); if(v!=null) vr+=Number(v); if(a.status==='Open') open++;
       var st=a.status==='Open'?'<span class="tg o">Open</span>':(a.by_manager?'<span class="tg m">Closed by manager</span>':'<span class="tg c">Closed</span>');
-      var act=a.status==='Open'?(boss&&!a.mine?'<button class="btn sm" data-c="'+i+'">Close for cashier</button>':''):'<button class="btn sm" data-s="'+i+'">Slip</button>';
+      var act=a.status==='Open'?(boss?'<button class="btn sm" data-c="'+i+'">'+(a.mine?'Close':'Close for cashier')+'</button>':''):'<button class="btn sm" data-s="'+i+'">Slip</button>';
       return '<tr><td><b>'+esc(a.account_no)+'</b></td><td>'+esc(a.counter)+'</td><td>'+esc(a.cashier)+'</td><td>'+esc(a.date+' '+a.opened)+'</td><td>'+esc(a.closed?String(a.closed_at).slice(0,16):'—')+'</td>'+
         '<td class="n">'+(s.bills||0)+'</td><td class="n">'+n2(s.total)+'</td><td class="n">'+n2(s.returns)+'</td><td class="n">'+(s.voids||0)+'</td>'+
         '<td class="n">'+n2(a.expected)+'</td><td class="n">'+(a.counted==null?'—':n2(a.counted))+'</td>'+
@@ -108,4 +108,4 @@
 </body>
 </html>
 
-<!-- build: V231 build 2026-12-13 -->
+<!-- build: V232 build 2026-12-13 -->

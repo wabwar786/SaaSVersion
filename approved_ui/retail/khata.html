@@ -78,7 +78,7 @@
   function toast(m,err){var t=$('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className='toast show'+(err?' err':'');clearTimeout(t._t);t._t=setTimeout(function(){t.className='toast'},err?3200:1800)}
   RetailPrint.init(BOOT);
   var all=[], cur=null;
-  var acct=BOOT.shift&&BOOT.shift.status==='Open'&&String(BOOT.shift.account_no||'').indexOf('-')>0?BOOT.shift:null;
+  var acct=BOOT.shift&&BOOT.shift.status==='Open'&&!BOOT.shift.legacy?BOOT.shift:null;
   $('kAcct').textContent=acct?acct.account_no:'No open account';
   $('kAcctSub').textContent=acct?('your account · '+acct.counter):(BOOT.is_cashier?'open your account to receive cash':'only card / bank can be received');
   function load(){
@@ -123,4 +123,4 @@
 </body>
 </html>
 
-<!-- build: V231 build 2026-12-13 -->
+<!-- build: V232 build 2026-12-13 -->

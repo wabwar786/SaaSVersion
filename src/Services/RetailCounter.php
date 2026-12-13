@@ -43,7 +43,7 @@ final class RetailCounter
         if (@\is_file($mark)) {
             /* The marker is per computer; a fresh database (restore) still
                needs the columns, so check ONE column cheaply. */
-            try { $p->query("SELECT account_no FROM cashier_shifts LIMIT 0"); self::$ready = true; return; }
+            try { $p->query("SELECT client_ref FROM rtl_sales LIMIT 0"); self::$ready = true; return; }
             catch (\Throwable $e) { @\unlink($mark); }
         }
         $cols = [];
@@ -65,7 +65,7 @@ final class RetailCounter
                                  'pos_fee' => 'DECIMAL(10,2) NOT NULL DEFAULT 0',
                                  'fbr_status' => 'VARCHAR(10) NULL', 'fbr_invoice_no' => 'VARCHAR(80) NULL',
                                  'fbr_credit_no' => 'VARCHAR(80) NULL', 'fbr_msg' => 'VARCHAR(300) NULL',
-                                 'fbr_tries' => 'INT NOT NULL DEFAULT 0'],
+                                 'fbr_tries' => 'INT NOT NULL DEFAULT 0', 'client_ref' => 'VARCHAR(40) NULL'],
             'rtl_sale_items' => ['line_kind' => "VARCHAR(8) NOT NULL DEFAULT 'SALE'", 'ref_item_id' => 'CHAR(36) NULL',
                                  'ref_sale_id' => 'CHAR(36) NULL', 'ref_bill_no' => 'VARCHAR(60) NULL',
                                  'tax_type' => 'CHAR(1) NULL', 'tax_amount' => 'DECIMAL(14,4) NOT NULL DEFAULT 0',
@@ -89,6 +89,7 @@ final class RetailCounter
             ['rtl_sale_items', 'ix_rsi_ref', 'KEY ix_rsi_ref (ref_item_id)'],
             ['rtl_customer_ledger', 'ix_rcl_shift', 'KEY ix_rcl_shift (shift_id)'],
             ['rtl_sales', 'ix_rs_fbr', 'KEY ix_rs_fbr (tenant_id, fbr_status)'],
+            ['rtl_sales', 'ix_rs_cref', 'KEY ix_rs_cref (shift_id, client_ref)'],
         ];
         $ddl = "CREATE TABLE IF NOT EXISTS rtl_pin_log(
             id CHAR(36) PRIMARY KEY, tenant_id CHAR(36) NOT NULL, site_id CHAR(36) NULL,
@@ -289,6 +290,7 @@ final class RetailCounter
                 self::put($a . '_hash', \password_hash($pin, PASSWORD_DEFAULT));
                 /* The PIN belongs to whoever set it — that name prints as "approved by". */
                 self::put($a . '_by', (string)((Auth::user() ?: [])['full_name'] ?? 'Manager'));
+                self::put($a . '_set_at', (string)DB::pdo()->query("SELECT NOW(6)")->fetchColumn());   /* V232: new PIN = fresh tries */
             }
             $on = !empty($x['on']);
             if ($on && (string)self::setting($a . '_hash', '') === '') throw new \RuntimeException($lab . ': set a password first');
@@ -317,6 +319,17 @@ final class RetailCounter
         $q->execute([tenant_id(), $uid, $action]);
         if ((int)$q->fetchColumn() >= self::LOCK_TRIES) {
             throw new \RuntimeException('Too many wrong passwords. ' . self::ACTIONS[$action] . ' is locked for 1 minute.');
+        }
+        /* V232 — guessing guard: 10 wrong tries (by this cashier, since the PIN
+           was last set, within 24 h) lock the action until the owner / manager
+           sets the password again. 3 tries a minute alone would allow
+           thousands of guesses a day. */
+        $since = (string)self::setting($action . '_set_at', '1970-01-01');
+        $dq = $p->prepare("SELECT COUNT(*) FROM rtl_pin_log WHERE tenant_id=? AND user_id=? AND action=? AND ok=0
+                            AND created_at > GREATEST(?, NOW(6) - INTERVAL 1 DAY)");
+        $dq->execute([tenant_id(), $uid, $action, $since]);
+        if ((int)$dq->fetchColumn() >= 10) {
+            throw new \RuntimeException('Too many wrong passwords today. ' . self::ACTIONS[$action] . ' is locked for you — the owner / manager must set the password again in Settings.');
         }
         $hash = (string)self::setting($action . '_hash', '');
         $ok = $hash !== '' && \password_verify($pin, $hash);
@@ -366,4 +379,4 @@ final class RetailCounter
     }
 }
 
-// build: V231 build 2026-12-13
+// build: V232 build 2026-12-13

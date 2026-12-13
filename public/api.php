@@ -4494,7 +4494,8 @@ case 'retail-boot':
     $v231=['is_cashier'=>\Aio\Services\RetailCounter::isCashier(),'is_boss'=>\Aio\Services\RetailCounter::isBoss(),
            'security'=>\Aio\Services\RetailCounter::security(),'counters_v2'=>\Aio\Services\RetailCounter::list(),
            'fbr'=>['on'=>!empty($fc['enabled']),'pos_id'=>(string)($fc['pos_id']??''),'pos_fee'=>(!empty($fc['enabled'])&&strcasecmp((string)($fc['pos_fee']??'Off'),'On')===0)],
-           'price_mode'=>\Aio\Services\TaxMode::current(),'denoms'=>\Aio\Services\RetailShift::DENOMS];
+           'price_mode'=>\Aio\Services\TaxMode::current(),'denoms'=>\Aio\Services\RetailShift::DENOMS,
+           'acct_tag'=>(string)cfg('app.role')==='cloud'?'W':''];
     $lq=DB::pdo()->prepare("SELECT logo_url FROM tenants WHERE id=?");$lq->execute([tenant_id()]);$v231['logo']=(string)($lq->fetchColumn()?:'');
     if($cur&&!empty($cur['counter_id'])){$dq=DB::pdo()->prepare("SELECT device_key FROM rtl_counters WHERE id=? AND tenant_id=?");$dq->execute([$cur['counter_id'],tenant_id()]);$v231['acct_device']=(string)($dq->fetchColumn()?:'');}
   }catch(Throwable $e){ error_log('v231 boot: '.$e->getMessage()); }
@@ -5186,4 +5187,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V231 build 2026-12-13
+// build: V232 build 2026-12-13

@@ -527,4 +527,4 @@ final class RetailItems
     }
 }
 
-// build: V231 build 2026-12-13
+// build: V232 build 2026-12-13

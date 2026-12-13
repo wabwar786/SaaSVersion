@@ -502,4 +502,4 @@ else $html.=$tail;
 header('Cache-Control: no-store, must-revalidate'); // HTML kabhi cache na ho; JS/CSS ?b= se bust hote hain
 echo$html;
 
-// build: V231 build 2026-12-13
+// build: V232 build 2026-12-13

@@ -323,11 +323,12 @@ var LIVE=!!(S.online&&S.boot), BOOT=S.boot||{};
 var EXCL=(BOOT.price_mode||'INCLUSIVE')==='EXCLUSIVE';
 var SEC=BOOT.security||{disc:{},void:{},ret:{}};
 var FBR=BOOT.fbr||{on:false};
-var ACCT=BOOT.shift&&BOOT.shift.status==='Open'&&BOOT.shift.account_no&&BOOT.shift.account_no.indexOf('-')>0?BOOT.shift:null;
+var ACCT=BOOT.shift&&BOOT.shift.status==='Open'&&!BOOT.shift.legacy?BOOT.shift:null;
 
 /* ============ STATE ============ */
 var cart=[], seqNo=0, level='Retail', custId=null, billDisc=0, discApproval='', sel=-1, payMethod='CASH';
-var mode=null, modeApproval='', modeApprover='';   /* 'VOID' | 'RETURN' */
+var mode=null, modeApproval='', modeApprover='';
+var clientRef='';   /* one id per bill: pressing F5 again after a lost answer never makes a 2nd bill */   /* 'VOID' | 'RETURN' */
 var editRow=-1;                                    /* F3 qty edit */
 var rowsEl=$('rows'), scan=$('scan');
 /* this PC's key — a counter is fixed to one PC */
@@ -433,7 +434,7 @@ function paintMini(){
   $('mTax').textContent=l.tax_type==='E'?'0':String(l.tax_rate); $('mTrs').textContent=n2(l.tax||0);
   $('mDisc').textContent=l.kind==='SALE'&&g>0?n2(d/g*100):'0';
 }
-function clearCart(){ rowsEl.textContent=''; cart=[]; sel=-1; editRow=-1; billDisc=0; discApproval=''; $('pay').value=''; $('payCard').value=''; repaint(); }
+function clearCart(){ clientRef=''; rowsEl.textContent=''; cart=[]; sel=-1; editRow=-1; billDisc=0; discApproval=''; $('pay').value=''; $('payCard').value=''; repaint(); }
 
 /* ============ ADD / VOID / RETURN ============ */
 function newLine(p,q,uom,code){
@@ -713,6 +714,8 @@ function closeBill(temp,voidBill){
   var p=payload();
   p.payment_method=voidBill?'CASH':payMethod; p.paid_cash=payMethod==='CARD'?0:cash; p.paid_card=payMethod==='CARD'?o.grand:(payMethod==='MIXED'?card:0);
   p.refund_to=payMethod==='CREDIT'?'KHATA':'CASH';
+  if(!clientRef) clientRef=DEVICE+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  p.client_ref=clientRef;
   var saved;
   try{ saved=S.saveSale(p); }catch(err){ flash(err.message||'Bill could not be saved',true); return; }
   ACCT.bill_seq=saved.bill_seq; $('billNo').textContent=saved.next_bill;
@@ -941,6 +944,7 @@ $('btnPrint').onclick=function(){RetailPrint.print()};
   $('taxLab').textContent=EXCL?'Tax charged (added)':'Tax charged (incl.)';
   RetailPrint.init(BOOT);
   if(!BOOT.is_cashier){ gate('POS is for cashiers','Log in with a cashier user. Owners and managers see the bills in Sales / Invoices and Shift Closing History.',false); return; }
+  if(!ACCT&&BOOT.shift&&BOOT.shift.status==='Open'){ gate('Close your old shift first','A shift opened before the update ('+BOOT.shift.account_no+') is still open. Close it on Opening & Closing Shift, then open your account.',true); $('gateGo').textContent='Opening & Closing Shift'; return; }
   if(!ACCT){ gate('Open your account first','Every cashier sells only on his OWN account. Open it on this counter with the opening cash, then come back to the POS.',true); return; }
   if(BOOT.acct_device&&BOOT.acct_device!==DEVICE){ gate('Wrong PC','Your account '+ACCT.account_no+' is open on '+ACCT.counter+'. Bills can be made only on that counter\'s PC.',false); return; }
   $('ctrName').textContent=ACCT.counter; $('acctNo').textContent=ACCT.account_no; $('billNo').textContent=ACCT.next_bill_label;
@@ -965,4 +969,4 @@ function gate(h,p,showOpen){ $('gateH').textContent=h; $('gateP').textContent=p;
 </body>
 </html>
 
-<!-- build: V231 build 2026-12-13 -->
+<!-- build: V232 build 2026-12-13 -->
