@@ -1,46 +1,304 @@
 {
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
-    {"build": "V230 build 2026-12-13", "for": ["RETAIL"], "note": "Dashboard redesigned: sale strip (today / yesterday / week / month / dates), position strip (stock value, khata, supplier payable, cash in drawers, low / out of stock), sale vs purchase chart, needs attention, hourly sale, top items, departments, counters, item detail, quick actions."},
-    {"build": "V229 build 2026-12-13", "for": ["RETAIL"], "note": "Purchase Orders rebuilt: order list with current stock, demand qty, expected cost and total; add low-stock items; A4 print for approval; Draft / Printed / Approved / Received / Cancelled. It never changes stock, cost or supplier accounts. Menu: Physical Stock Count, Day Closing (Stock) and Damage / Expiry Write-off hidden for now."},
-    {"build": "V228 build 2026-12-13", "for": ["RETAIL"], "note": "Item Creation: box code, box size and its own box sale price (e.g. 6 packets: single 50, box 280), box margin shown; opening qty in pcs with boxes shown; + to add a unit. Box price is used when the box barcode is scanned."},
-    {"build": "V227 build 2026-12-13", "for": ["RETAIL"], "note": "Stock on Hand redesigned: compact rows, barcode shown, server-side search over all items (barcode exact, item name words), status filters, problems first, + New item. Excel export only when Super Admin switches it on for the business."},
-    {"build": "V226 build 2026-12-09", "for": ["RESTAURANT"], "note": "Void / Refund: open any bill (View & refund), find a bill by number on any date, refund single items (qty, reason, cash or card / online back, stock back or not, manager password), 80 mm refund slip. Refunds come out of the drawer and the reports (Sales summary Refunds + Net, Payment methods, Sales by item, Tax, Profit and loss, Returns and refunds) and sync with the shop PC."},
-    {"build": "V225 build 2026-12-08", "for": ["RESTAURANT", "RETAIL"], "note": "Licence & billing: Not paid yet only makes / sends the invoice; the licence is extended only when the payment is recorded. New Record payment button on the open invoice."},
-    {"build": "V224 build 2026-12-08", "for": ["RESTAURANT", "RETAIL"], "note": "Super Admin: new Licence & billing popup (one amount; open invoice shown first with Update to the current rate; renew + payment in one step). Payment accounts (bank, Easypaisa, JazzCash with titles) shown on invoices. New invoice and paid receipt design; WhatsApp invoice text in English."},
-    {"build": "V223 build 2026-12-08", "for": ["RESTAURANT", "RETAIL"], "note": "Super Admin: new All Businesses screen. Search + status / type filters, businesses that need attention first, one line per business; click one to see its details (plan, unpaid, licence, last sale) and every action in groups on the right."},
-    {"build": "V222 build 2026-12-08", "for": ["RESTAURANT", "RETAIL"], "note": "Super Admin: Login as. Businesses list -> Login as -> choose a user + reason -> the business opens in a new tab without a password. Red bar with Exit; ends after 2 hours; every Login as is in the audit log. Cloud only."},
-    {"build": "V221 build 2026-12-03", "for": ["RESTAURANT"], "note": "Sale point audit fixes: F-keys and Esc work right after a print; menu photos are resized and sent as cached links (fast POS load); top bar and key bar fit 1024 / 1366 screens; all POS / QR / server messages in English."},
-    {"build": "V220 build 2026-12-03", "for": ["RESTAURANT"], "note": "Menu item setting Kitchen print (KOT): Yes / No. No = the item is on the bill but KOT makes no kitchen slip for it (raita, salad, cold drink, water). Default Yes for every item."},
-    {"build": "V219 build 2026-12-02", "for": ["RESTAURANT"], "note": "Duplicate bill (F6) now prints exactly like Close bill: straight to the bill printer, paper as long as the bill, with *** DUPLICATE COPY ***. No PDF tab, no Ctrl+P, no long paper."},
-    {"build": "V218 build 2026-11-30", "for": ["RETAIL"], "note": "Retail: item import - category / department column chosen by tick box, same barcode dropped, short codes accepted, items with no proper barcode get an automatic code, price 0 imported as Inactive. Purchase Return is now the Purchase Entry screen in red, bill optional, Load items from bill, never more than the bill. Old Pay button opens Supplier Payment. Retail now syncs with the cloud (sales, stock, purchases, returns, supplier ledger, payment slips, CPV / BPV)."},
-    {"build": "V217 build 2026-11-29", "for": ["RESTAURANT"], "note": "Super Admin: Copy menu - copy any restaurant's menu (categories, items, rates, sizes, pictures) into another hotel. The source hotel is not changed; items that already exist are skipped. Recipes and department printers are not copied."},
-    {"build": "V216 build 2026-11-29", "for": ["RESTAURANT"], "note": "KOT: one slip per department (menu category) in every case — also when several departments share one kitchen printer, or the printer has no address. Network / USB printers get one cut per department; browser printing (Chrome, Edge, Firefox) puts each department on its own page with a cut line between."},
-    {"build": "V215 build 2026-11-29", "for": ["RESTAURANT"], "note": "KOT is split by department (menu category) even when no kitchen printer is set: one slip per department, each on its own page so the printer cuts them apart. A printer saved without an IP / USB name prints through the counter. New OPEN_POS_DIRECT_PRINT.bat opens the POS in Edge / Chrome with direct printing — no print window, straight to the Windows default printer."},
-    {"build": "V214 build 2026-11-29", "for": ["RESTAURANT"], "note": "Printing: the KOT button sends a separate slip to each kitchen department printer (set per menu category in Printers / Devices), straight from the shop PC with no preview. New Bill printing settings: bill printer, pre-bill printer, default kitchen printer and bill copies — the bill and pre-bill print straight on the chosen printer. USB printers can be added by their Windows share name."},
-    {"build": "V213 build 2026-11-25", "for": ["RETAIL"], "note": "Left menu shows only the screens in use. Hidden for now (pages and data unchanged): Purchasing, Goods Receipt (GRN), Brands, Units & Pack Sizes, Price Management, Discounts / Promotions, WhatsApp, Accounting / Cash, Weighing Scale Items, Batch & Expiry, Loyalty, Expenses, Tax / Digital Invoice, Staff / Roles, Multi-Branch, User Activity Log."},
-    {"build": "V212 build 2026-11-25", "for": ["RETAIL"], "note": "Supplier payables (back office): Suppliers page with opening balance into the ledger; Payment slips (Pay now / Pay on date) printed by Inventory from Purchase Entry or the Purchase Register; Supplier Payment for Accounts against the slip — Cash makes a CPV, Cheque / Bank / JazzCash / Easypaisa a BPV, a payment can be less than the slip, extra is kept as an advance, cancel by manager / owner with a reason; Supplier Ledger statement; Supplier Balances with ageing; Purchase Register to search any bill and print a DUPLICATE copy."},
-    {"build": "V211 build 2026-11-25", "for": ["RETAIL"], "note": "Item Creation: choosing Department, Category or Company in the entry form filters the item grid by them; the item name search filters when Enter is pressed (not while typing)."},
-    {"build": "V210 build 2026-11-25", "for": ["RETAIL"], "note": "Item Creation: Company is now a drop-down list of existing companies, with a + button to add a new company (it is selected straight away)."},
-    {"build": "V209 build 2026-11-25", "for": ["RETAIL"], "note": "Item Creation replaces Product Catalog: entry form on the left (one Item code / Barcode field with the next auto number, department, category, company, cost, sale price with margin, unit, packing size, box code, opening qty), item grid on the right with code, name, department and category filters; Enter moves to the next box; duplicate codes are blocked; any item can be edited any time. Department discount: a % on a department (or one category) for set dates; the POS applies it on the bill without changing sale prices. The left menu can be closed and opened."},
-    {"build": "V208 build 2026-11-22", "for": ["RETAIL"], "note": "Purchase Entry: type the supplier sales-tax invoice line by line (qty, price, discount before and after GST, GST amount or %, advance tax 236H, net unit cost, market and sale price); every % and amount pair works from either side; posting is blocked until discount, GST, sub total, advance tax and invoice total match the supplier bill; new supplier from a popup; open PO lines load into the grid; Created / Approved / Verified by; posting updates stock, average cost, supplier balance and sale prices."},
-    {"build": "V207 build 2026-11-22", "for": ["RESTAURANT"], "note": "Shop PC and cloud never work on the same bill: a shop PC bill is charged/changed only on the shop PC, a cloud bill only on cloud. Safety net for older bills: a second payment arriving by sync is kept out of sales/till and listed in Sync conflicts (and Audit log); an item added after the other side closed the bill goes to a new held bill on the same table. Sync now on the shop PC wakes the background sync and returns at once (counters do not wait)."},
-    {"build": "V206 build 2026-11-18", "for": ["RESTAURANT"], "note": "Database clock follows app time (night sales on the right day on cloud); sale point stays fast after years of data: 4 speed indexes (added in background on update), faster dashboard, closing history and kitchen print status"},
-    {"build": "V205 build 2026-11-18", "for": ["RESTAURANT"], "note": "Login lock (5 wrong = 10 min), account close and bill charge in one queue (money only into own open account), kitchen slips actually printed (shop PC direct to printer IP, else counter) with failed badge, app/QR order limits, user details only for Users permission, build-info counts only for super admin"},
-    {"build": "V204 build 2026-11-18", "for": ["RESTAURANT"], "note": "Sale point: permission on every save, kitchen-sent void approved and logged by the server, cancelled/printed bills recorded, one manager-password lock everywhere, void after close owner-only and shown in closing history, bill number safe after 300+ bills, secrets hidden, tablet waiter can save orders, cash clear needs manager"},
-    {"build": "V203 build 2026-11-18", "for": ["RESTAURANT"], "note": "Sale point hardening: item price/name from menu, no negative charges, tax rate from Settings, discount approval by %, customer discount only by manager, manager password lock after 5 wrong tries, own shift only, every server reprint of a charged bill marked DUPLICATE COPY, yesterday held bill charged today moves to today, QR whole quantities"},
-    {"build": "V202 build 2026-11-17", "for": ["RESTAURANT"], "note": "Bill number always from server (first bill after midnight is #0001); cashier discount limit (default 10%) with manager password above it; Duplicate reprint marked DUPLICATE COPY and logged"},
-    {"build": "V201 build 2026-11-17", "for": ["RESTAURANT"], "note": "One table one bill; any counter opens a table bill and the closer gets the amount; reducing a kitchen-sent qty needs manager password and prints a cancel slip; bill cancelled after KOT prints a cancel slip"},
-    {"build": "V200 build 2026-11-17", "for": ["RESTAURANT"], "note": "Sale point: QR order goes to its own table bill, account cannot close with open bills, deleted menu item does not block a held bill, tablet keeps discount/service/tax and cannot overwrite newer items, cashier gets no sale figures"},
-    {"build": "V199 build 2026-11-17", "for": ["RESTAURANT"], "note": "Kitchen: item removed after KOT shows CANCELLED and a cancel slip prints; handed-over bill cannot be charged from the old screen; discount never more than the bill"},
-    {"build": "V198 build 2026-11-17", "for": ["RESTAURANT"], "note": "Reports: expenses in Shift closing and Account wise, Online / Wallet column, refunds only for paid bills, void reason and user, item counts; dashboard running orders; tables show Occupied when a bill is open"},
-    {"build": "V197 build 2026-11-17", "for": ["RESTAURANT"], "note": "Restaurant POS rush safety: no double sale on retry, closed bill cannot be charged again, a bill changed on another counter or tablet reopens fresh, no failed or half-saved bills in rush, unsaved bill comes back after reload, tablet adds to the table's existing bill"},
-    {"build": "V196 build 2026-11-17", "for": ["RESTAURANT"], "note": "Restaurant POS: an item removed from a bill stays removed after hold, KOT, print and resume; it is not charged or counted in item reports"},
-    {"build": "V195 build 2026-11-17", "for": ["RESTAURANT", "RETAIL"], "note": "Restaurant POS: bills never merge into another order, Duplicate list complete and fresh, table opens its held bill. New login page; any business user can log in from any browser"},
-    {"build": "V194 build 2026-11-16", "for": ["RESTAURANT"], "note": "Owner mobile app: Yesterday button — full sale of yesterday"},
-    {"build": "V193 build 2026-11-13", "for": ["RETAIL"], "note": "Retail: receipt prints on bill close, held bills per counter, duplicate bill by date, faster bill search, safe bill numbers on many counters, offline database auto-repair"},
-    {"build": "V192 build 2026-11-13", "for": ["RETAIL"], "note": "Retail: Excel import, fast product screens on large catalogs, POS name search on Enter"},
-    {"build": "V191 build 2026-11-13", "for": ["RETAIL"], "note": "Retail sale point fixes"},
-    {"build": "V190 build 2026-11-12", "for": ["RESTAURANT", "RETAIL"]}
+    {
+      "build": "V231 build 2026-12-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Sale Counter redesigned: each cashier opens, sells on and closes his OWN account (nothing merged); bill numbers start at 0001 in every account (full no. C1-261213-1/0001); counters fixed to their PC; POS with old sale-point fields, F3 qty edit, +code qty, F11 Void and F12 Return by scan, Discount/Void/Return passwords; closed bills locked; logo on every print; tax per item (T / R on MRP / E / X) and FBR for retail (sale invoice + credit note)."
+    },
+    {
+      "build": "V230 build 2026-12-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Dashboard redesigned: sale strip (today / yesterday / week / month / dates), position strip (stock value, khata, supplier payable, cash in drawers, low / out of stock), sale vs purchase chart, needs attention, hourly sale, top items, departments, counters, item detail, quick actions."
+    },
+    {
+      "build": "V229 build 2026-12-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Purchase Orders rebuilt: order list with current stock, demand qty, expected cost and total; add low-stock items; A4 print for approval; Draft / Printed / Approved / Received / Cancelled. It never changes stock, cost or supplier accounts. Menu: Physical Stock Count, Day Closing (Stock) and Damage / Expiry Write-off hidden for now."
+    },
+    {
+      "build": "V228 build 2026-12-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Item Creation: box code, box size and its own box sale price (e.g. 6 packets: single 50, box 280), box margin shown; opening qty in pcs with boxes shown; + to add a unit. Box price is used when the box barcode is scanned."
+    },
+    {
+      "build": "V227 build 2026-12-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Stock on Hand redesigned: compact rows, barcode shown, server-side search over all items (barcode exact, item name words), status filters, problems first, + New item. Excel export only when Super Admin switches it on for the business."
+    },
+    {
+      "build": "V226 build 2026-12-09",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Void / Refund: open any bill (View & refund), find a bill by number on any date, refund single items (qty, reason, cash or card / online back, stock back or not, manager password), 80 mm refund slip. Refunds come out of the drawer and the reports (Sales summary Refunds + Net, Payment methods, Sales by item, Tax, Profit and loss, Returns and refunds) and sync with the shop PC."
+    },
+    {
+      "build": "V225 build 2026-12-08",
+      "for": [
+        "RESTAURANT",
+        "RETAIL"
+      ],
+      "note": "Licence & billing: Not paid yet only makes / sends the invoice; the licence is extended only when the payment is recorded. New Record payment button on the open invoice."
+    },
+    {
+      "build": "V224 build 2026-12-08",
+      "for": [
+        "RESTAURANT",
+        "RETAIL"
+      ],
+      "note": "Super Admin: new Licence & billing popup (one amount; open invoice shown first with Update to the current rate; renew + payment in one step). Payment accounts (bank, Easypaisa, JazzCash with titles) shown on invoices. New invoice and paid receipt design; WhatsApp invoice text in English."
+    },
+    {
+      "build": "V223 build 2026-12-08",
+      "for": [
+        "RESTAURANT",
+        "RETAIL"
+      ],
+      "note": "Super Admin: new All Businesses screen. Search + status / type filters, businesses that need attention first, one line per business; click one to see its details (plan, unpaid, licence, last sale) and every action in groups on the right."
+    },
+    {
+      "build": "V222 build 2026-12-08",
+      "for": [
+        "RESTAURANT",
+        "RETAIL"
+      ],
+      "note": "Super Admin: Login as. Businesses list -> Login as -> choose a user + reason -> the business opens in a new tab without a password. Red bar with Exit; ends after 2 hours; every Login as is in the audit log. Cloud only."
+    },
+    {
+      "build": "V221 build 2026-12-03",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Sale point audit fixes: F-keys and Esc work right after a print; menu photos are resized and sent as cached links (fast POS load); top bar and key bar fit 1024 / 1366 screens; all POS / QR / server messages in English."
+    },
+    {
+      "build": "V220 build 2026-12-03",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Menu item setting Kitchen print (KOT): Yes / No. No = the item is on the bill but KOT makes no kitchen slip for it (raita, salad, cold drink, water). Default Yes for every item."
+    },
+    {
+      "build": "V219 build 2026-12-02",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Duplicate bill (F6) now prints exactly like Close bill: straight to the bill printer, paper as long as the bill, with *** DUPLICATE COPY ***. No PDF tab, no Ctrl+P, no long paper."
+    },
+    {
+      "build": "V218 build 2026-11-30",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Retail: item import - category / department column chosen by tick box, same barcode dropped, short codes accepted, items with no proper barcode get an automatic code, price 0 imported as Inactive. Purchase Return is now the Purchase Entry screen in red, bill optional, Load items from bill, never more than the bill. Old Pay button opens Supplier Payment. Retail now syncs with the cloud (sales, stock, purchases, returns, supplier ledger, payment slips, CPV / BPV)."
+    },
+    {
+      "build": "V217 build 2026-11-29",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Super Admin: Copy menu - copy any restaurant's menu (categories, items, rates, sizes, pictures) into another hotel. The source hotel is not changed; items that already exist are skipped. Recipes and department printers are not copied."
+    },
+    {
+      "build": "V216 build 2026-11-29",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "KOT: one slip per department (menu category) in every case — also when several departments share one kitchen printer, or the printer has no address. Network / USB printers get one cut per department; browser printing (Chrome, Edge, Firefox) puts each department on its own page with a cut line between."
+    },
+    {
+      "build": "V215 build 2026-11-29",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "KOT is split by department (menu category) even when no kitchen printer is set: one slip per department, each on its own page so the printer cuts them apart. A printer saved without an IP / USB name prints through the counter. New OPEN_POS_DIRECT_PRINT.bat opens the POS in Edge / Chrome with direct printing — no print window, straight to the Windows default printer."
+    },
+    {
+      "build": "V214 build 2026-11-29",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Printing: the KOT button sends a separate slip to each kitchen department printer (set per menu category in Printers / Devices), straight from the shop PC with no preview. New Bill printing settings: bill printer, pre-bill printer, default kitchen printer and bill copies — the bill and pre-bill print straight on the chosen printer. USB printers can be added by their Windows share name."
+    },
+    {
+      "build": "V213 build 2026-11-25",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Left menu shows only the screens in use. Hidden for now (pages and data unchanged): Purchasing, Goods Receipt (GRN), Brands, Units & Pack Sizes, Price Management, Discounts / Promotions, WhatsApp, Accounting / Cash, Weighing Scale Items, Batch & Expiry, Loyalty, Expenses, Tax / Digital Invoice, Staff / Roles, Multi-Branch, User Activity Log."
+    },
+    {
+      "build": "V212 build 2026-11-25",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Supplier payables (back office): Suppliers page with opening balance into the ledger; Payment slips (Pay now / Pay on date) printed by Inventory from Purchase Entry or the Purchase Register; Supplier Payment for Accounts against the slip — Cash makes a CPV, Cheque / Bank / JazzCash / Easypaisa a BPV, a payment can be less than the slip, extra is kept as an advance, cancel by manager / owner with a reason; Supplier Ledger statement; Supplier Balances with ageing; Purchase Register to search any bill and print a DUPLICATE copy."
+    },
+    {
+      "build": "V211 build 2026-11-25",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Item Creation: choosing Department, Category or Company in the entry form filters the item grid by them; the item name search filters when Enter is pressed (not while typing)."
+    },
+    {
+      "build": "V210 build 2026-11-25",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Item Creation: Company is now a drop-down list of existing companies, with a + button to add a new company (it is selected straight away)."
+    },
+    {
+      "build": "V209 build 2026-11-25",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Item Creation replaces Product Catalog: entry form on the left (one Item code / Barcode field with the next auto number, department, category, company, cost, sale price with margin, unit, packing size, box code, opening qty), item grid on the right with code, name, department and category filters; Enter moves to the next box; duplicate codes are blocked; any item can be edited any time. Department discount: a % on a department (or one category) for set dates; the POS applies it on the bill without changing sale prices. The left menu can be closed and opened."
+    },
+    {
+      "build": "V208 build 2026-11-22",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Purchase Entry: type the supplier sales-tax invoice line by line (qty, price, discount before and after GST, GST amount or %, advance tax 236H, net unit cost, market and sale price); every % and amount pair works from either side; posting is blocked until discount, GST, sub total, advance tax and invoice total match the supplier bill; new supplier from a popup; open PO lines load into the grid; Created / Approved / Verified by; posting updates stock, average cost, supplier balance and sale prices."
+    },
+    {
+      "build": "V207 build 2026-11-22",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Shop PC and cloud never work on the same bill: a shop PC bill is charged/changed only on the shop PC, a cloud bill only on cloud. Safety net for older bills: a second payment arriving by sync is kept out of sales/till and listed in Sync conflicts (and Audit log); an item added after the other side closed the bill goes to a new held bill on the same table. Sync now on the shop PC wakes the background sync and returns at once (counters do not wait)."
+    },
+    {
+      "build": "V206 build 2026-11-18",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Database clock follows app time (night sales on the right day on cloud); sale point stays fast after years of data: 4 speed indexes (added in background on update), faster dashboard, closing history and kitchen print status"
+    },
+    {
+      "build": "V205 build 2026-11-18",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Login lock (5 wrong = 10 min), account close and bill charge in one queue (money only into own open account), kitchen slips actually printed (shop PC direct to printer IP, else counter) with failed badge, app/QR order limits, user details only for Users permission, build-info counts only for super admin"
+    },
+    {
+      "build": "V204 build 2026-11-18",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Sale point: permission on every save, kitchen-sent void approved and logged by the server, cancelled/printed bills recorded, one manager-password lock everywhere, void after close owner-only and shown in closing history, bill number safe after 300+ bills, secrets hidden, tablet waiter can save orders, cash clear needs manager"
+    },
+    {
+      "build": "V203 build 2026-11-18",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Sale point hardening: item price/name from menu, no negative charges, tax rate from Settings, discount approval by %, customer discount only by manager, manager password lock after 5 wrong tries, own shift only, every server reprint of a charged bill marked DUPLICATE COPY, yesterday held bill charged today moves to today, QR whole quantities"
+    },
+    {
+      "build": "V202 build 2026-11-17",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Bill number always from server (first bill after midnight is #0001); cashier discount limit (default 10%) with manager password above it; Duplicate reprint marked DUPLICATE COPY and logged"
+    },
+    {
+      "build": "V201 build 2026-11-17",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "One table one bill; any counter opens a table bill and the closer gets the amount; reducing a kitchen-sent qty needs manager password and prints a cancel slip; bill cancelled after KOT prints a cancel slip"
+    },
+    {
+      "build": "V200 build 2026-11-17",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Sale point: QR order goes to its own table bill, account cannot close with open bills, deleted menu item does not block a held bill, tablet keeps discount/service/tax and cannot overwrite newer items, cashier gets no sale figures"
+    },
+    {
+      "build": "V199 build 2026-11-17",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Kitchen: item removed after KOT shows CANCELLED and a cancel slip prints; handed-over bill cannot be charged from the old screen; discount never more than the bill"
+    },
+    {
+      "build": "V198 build 2026-11-17",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Reports: expenses in Shift closing and Account wise, Online / Wallet column, refunds only for paid bills, void reason and user, item counts; dashboard running orders; tables show Occupied when a bill is open"
+    },
+    {
+      "build": "V197 build 2026-11-17",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Restaurant POS rush safety: no double sale on retry, closed bill cannot be charged again, a bill changed on another counter or tablet reopens fresh, no failed or half-saved bills in rush, unsaved bill comes back after reload, tablet adds to the table's existing bill"
+    },
+    {
+      "build": "V196 build 2026-11-17",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Restaurant POS: an item removed from a bill stays removed after hold, KOT, print and resume; it is not charged or counted in item reports"
+    },
+    {
+      "build": "V195 build 2026-11-17",
+      "for": [
+        "RESTAURANT",
+        "RETAIL"
+      ],
+      "note": "Restaurant POS: bills never merge into another order, Duplicate list complete and fresh, table opens its held bill. New login page; any business user can log in from any browser"
+    },
+    {
+      "build": "V194 build 2026-11-16",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Owner mobile app: Yesterday button — full sale of yesterday"
+    },
+    {
+      "build": "V193 build 2026-11-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Retail: receipt prints on bill close, held bills per counter, duplicate bill by date, faster bill search, safe bill numbers on many counters, offline database auto-repair"
+    },
+    {
+      "build": "V192 build 2026-11-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Retail: Excel import, fast product screens on large catalogs, POS name search on Enter"
+    },
+    {
+      "build": "V191 build 2026-11-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Retail sale point fixes"
+    },
+    {
+      "build": "V190 build 2026-11-12",
+      "for": [
+        "RESTAURANT",
+        "RETAIL"
+      ]
+    }
   ]
 }

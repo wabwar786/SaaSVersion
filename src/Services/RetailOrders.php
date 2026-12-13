@@ -118,7 +118,7 @@ final class RetailOrders
         $p = DB::pdo(); $tid = self::t();
         $dw = $deptId !== '' ? " AND p.department_id=?" : ''; $da = $deptId !== '' ? [$deptId] : [];
         if ($by === 'sale30') {
-            $q = $p->prepare("SELECT p.id, SUM(i.qty) sold FROM rtl_sale_items i JOIN rtl_sales s ON s.id=i.sale_id
+            $q = $p->prepare("SELECT p.id, SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)) sold FROM rtl_sale_items i JOIN rtl_sales s ON s.id=i.sale_id
                                 JOIN rtl_products p ON p.id=i.product_id
                                WHERE i.tenant_id=? AND s.sold_at >= ? AND s.deleted_at IS NULL AND i.deleted_at IS NULL
                                  AND p.deleted_at IS NULL $dw
@@ -326,4 +326,4 @@ final class RetailOrders
     }
 }
 
-// build: V229 build 2026-12-13
+// build: V231 build 2026-12-13

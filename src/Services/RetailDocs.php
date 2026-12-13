@@ -86,6 +86,10 @@ final class RetailDocs
     {
         $type = \strtoupper(\trim((string)($d['doc_type'] ?? '')));
         if (!self::isType($type)) throw new \RuntimeException('Unknown document type');
+        /* V231 — customer returns happen ONLY at the POS (F12), so the refund
+           comes out of the cashier's own open account. A back-office return
+           had no account to take the money from. */
+        if ($type === self::RET) throw new \RuntimeException('Customer returns are done at the POS counter: press F12 and scan the item.');
 
         $lines = \is_array($d['lines'] ?? null) ? $d['lines'] : [];
         $tid   = tenant_id();
@@ -302,6 +306,9 @@ final class RetailDocs
             try { $kq = $p->prepare("SELECT entry_kind FROM rtl_docs WHERE id=? AND tenant_id=?");
                   $kq->execute([$id, $tid]); $kind = (string)$kq->fetchColumn(); } catch (\Throwable $e) { $kind = ''; }
             if ($kind === 'PURCHASE') throw new \RuntimeException('Open this document in Purchase Entry to post it');
+            /* V231 — an old draft customer return cannot be posted any more (see save()). */
+            $tq = $p->prepare("SELECT doc_type FROM rtl_docs WHERE id=? AND tenant_id=?"); $tq->execute([$id, $tid]);
+            if ((string)$tq->fetchColumn() === self::RET) throw new \RuntimeException('Customer returns are done at the POS counter: press F12 and scan the item.');
             self::postInTx($p, $id);
             return self::get($id);
         });
@@ -599,4 +606,4 @@ final class RetailDocs
     }
 }
 
-// build: V218 build 2026-11-30
+// build: V231 build 2026-12-13

@@ -73,6 +73,7 @@ final class SettingsService
         'receipt_header', 'receipt_footer', 'receipt_logo', 'receipt_paper',
         'default_order_type', 'kot_autoprint', 'lowstock_alert',
         'receipt_template',
+        'strn',            /* V231 — retail FBR bill (sales tax registration no.) */
     ];
 
     private const DEFAULTS = [
@@ -86,6 +87,7 @@ final class SettingsService
         'default_order_type' => 'Dine In',
         'kot_autoprint'      => 'On',
         'lowstock_alert'     => 'On',
+        'strn'               => '',
     ];
 
     /* ==================== READ ==================== */
@@ -414,4 +416,4 @@ final class SettingsService
     }
 }
 
-// build: V204 build 2026-11-18
+// build: V231 build 2026-12-13

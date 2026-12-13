@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Settings · Retail OS</title>
 <link rel="stylesheet" href="shared.css">
+<style>#secPanel input[type=checkbox]{width:18px!important;height:18px!important;min-width:0;vertical-align:-4px}#secPanel input[type=password]{max-width:200px}</style>
 </head>
 <body>
 <div class="app">
@@ -12,7 +13,7 @@
   <main class="main">
     <header class="header">
       <button class="menu-btn" id="menuBtn">&#9776;</button>
-      <div class="header-title"><h1>Settings</h1><p>Business, receipt and region</p></div>
+      <div class="header-title"><h1>Settings</h1><p>Business, receipt, logo, POS passwords and region</p></div>
       <div class="header-spacer"></div>
     </header>
     <div class="content">
@@ -50,15 +51,39 @@
       </section>
 
       <section class="panel" style="margin-top:14px">
-        <div class="panel-head"><div><h2>Receipt</h2><p>80 mm thermal par kya chhape</p></div>
+        <div class="panel-head"><div><h2>Receipt</h2><p>What prints on the 80 mm bill</p></div>
           <span class="spacer" style="flex:1"></span>
           <button class="btn primary" id="btnSave">Save</button></div>
         <div class="panel-body"><div class="form-grid">
-          <label class="field full"><span>Receipt header (store name)</span><input id="rHead"></label>
-          <label class="field"><span>Address line</span><input id="rAddr"></label>
-          <label class="field"><span>Tax number (NTN / VAT)</span><input id="rTax"></label>
-          <label class="field full"><span>Footer message</span><input id="rFoot" value="Exchange within 7 days with receipt"></label>
+          <label class="field"><span>Store name (top of the bill)</span><input id="rHead"></label>
+          <label class="field"><span>Phone</span><input id="rPhone"></label>
+          <label class="field full"><span>Address line</span><input id="rAddr"></label>
+          <label class="field"><span>NTN</span><input id="rTax"></label>
+          <label class="field"><span>STRN (sales tax registration)</span><input id="rStrn"></label>
+          <label class="field full"><span>Footer message</span><input id="rFoot" placeholder="Return / exchange within 7 days with this bill"></label>
+        </div>
+        <div style="display:flex;gap:14px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+          <div id="logoBox" style="width:150px;height:60px;border:1px dashed var(--line-strong);border-radius:8px;display:grid;place-items:center;color:var(--faint);font-size:12px;background:#fff;overflow:hidden">No logo</div>
+          <div><b style="font-size:13px">Logo</b><p style="color:var(--muted);font-size:12px;margin:2px 0 8px">Prints at the top of every bill (black &amp; white). PNG or JPG under 500 KB.</p>
+            <input type="file" id="logoFile" accept="image/png,image/jpeg" hidden>
+            <button class="btn sm" id="logoPick">Choose picture</button> <button class="btn sm" id="logoDel">Remove</button></div>
         </div></div>
+      </section>
+
+      <!-- V231 — POS passwords -->
+      <section class="panel" style="margin-top:14px" id="secPanel">
+        <div class="panel-head"><div><h2>POS Security</h2><p>At the counter the cashier cannot do these without the password &mdash; only the owner or a manager can change this</p></div>
+          <span class="spacer" style="flex:1"></span><button class="btn primary" id="secSave">Save passwords</button></div>
+        <div class="panel-body">
+          <table class="table"><thead><tr><th>Action at the POS</th><th>Password needed</th><th>New password (4–8 digits)</th><th>Free limit (no password)</th></tr></thead>
+            <tbody>
+              <tr><td><b>Discount</b> (F7, line or bill)</td><td><input type="checkbox" id="sDiscOn"> <span class="hint" id="sDiscSet"></span></td><td><input id="sDiscPin" type="password" inputmode="numeric" maxlength="8" placeholder="leave empty = keep"></td><td>up to <input id="sDiscFree" type="number" min="0" max="100" step="any" style="width:70px;display:inline-block"> % of the bill</td></tr>
+              <tr><td><b>Void item</b> (F11, lowering a qty, Delete)</td><td><input type="checkbox" id="sVoidOn"> <span class="hint" id="sVoidSet"></span></td><td><input id="sVoidPin" type="password" inputmode="numeric" maxlength="8" placeholder="leave empty = keep"></td><td>&mdash;</td></tr>
+              <tr><td><b>Return item</b> (F12)</td><td><input type="checkbox" id="sRetOn"> <span class="hint" id="sRetSet"></span></td><td><input id="sRetPin" type="password" inputmode="numeric" maxlength="8" placeholder="leave empty = keep"></td><td>&mdash;</td></tr>
+              <tr><td>Cancel a held bill</td><td><input type="checkbox" id="sHeldOn"></td><td class="hint">uses the Void password</td><td>&mdash;</td></tr>
+            </tbody></table>
+          <div class="note" style="margin-top:10px">The password is stored encrypted &mdash; nobody can read it back. 3 wrong tries lock that action for 1 minute. Every use is recorded (who, counter, bill, item, time) and shows in Return / Refund / Void. It reaches the shop PC with the normal sync, so it also works offline.</div>
+        </div>
       </section>
 </div>
   </main>
@@ -88,7 +113,6 @@
     cell('Price mode',r.price_mode==='EXCLUSIVE'?'Tax exclusive':'Tax inclusive')+
     cell(esc(r.tax_label)+' rate',r.default_tax+'%')+
     cell('Barcode',esc(r.barcode))+cell('Weight unit',esc(r.weight_unit))+'</div>';
-  $('rHead').value=b.name; $('rAddr').value=br;
   /* ---- Tax mode ---- */
   function paintTax(t){
     $('taxMode').value=t.mode;
@@ -115,11 +139,40 @@
     b.disabled=false; b.textContent='Save tax mode';
   };
 
+  function toast(m,err){var t=$('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className='toast show'+(err?' err':'');clearTimeout(t._t);t._t=setTimeout(function(){t.className='toast'},err?3000:1700)}
+  /* ---- Receipt (real save) ---- */
+  var st={}; try{ st=S.api('settings-get').settings||{}; }catch(e){}
+  $('rHead').value=st.business_name||b.name||''; $('rAddr').value=st.address||''; $('rPhone').value=st.phone||'';
+  $('rTax').value=st.ntn||''; $('rStrn').value=st.strn||''; $('rFoot').value=st.receipt_footer||'';
+  var canEdit=!!(S.boot&&S.boot.is_boss);
+  if(!canEdit){ ['btnSave','secSave','logoPick','logoDel','taxSave'].forEach(function(i){var x=$(i); if(x) x.disabled=true}); }
   $('btnSave').onclick=function(){
-    var t=$('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}
-    t.textContent='Receipt settings saved';t.className='toast show';setTimeout(function(){t.className='toast'},1700);
+    try{ S.api('settings-save',{business_name:$('rHead').value,address:$('rAddr').value,phone:$('rPhone').value,ntn:$('rTax').value,strn:$('rStrn').value,receipt_footer:$('rFoot').value}); toast('Receipt settings saved'); }
+    catch(e){ toast(e.message||'Could not save',true); }
+  };
+  function paintLogo(u){ $('logoBox').innerHTML=u?'<img alt="" src="'+u+'" style="max-width:100%;max-height:100%;filter:grayscale(1)">':'No logo'; }
+  paintLogo((S.boot&&S.boot.logo)||'');
+  $('logoPick').onclick=function(){ $('logoFile').click(); };
+  $('logoFile').onchange=function(){ var f=this.files[0]; if(!f)return; if(f.size>500000){toast('The picture is too large — under 500 KB please',true);return}
+    var rd=new FileReader(); rd.onload=function(){ try{ S.api('rsettings-logo',{logo:rd.result}); paintLogo(rd.result); toast('Logo saved'); }catch(e){ toast(e.message,true); } }; rd.readAsDataURL(f); };
+  $('logoDel').onclick=function(){ if(!confirm('Remove the logo from the bill?'))return; try{ S.api('rsettings-logo',{logo:''}); paintLogo(''); toast('Logo removed'); }catch(e){ toast(e.message,true); } };
+  /* ---- POS Security ---- */
+  function paintSec(x){
+    $('sDiscOn').checked=!!x.disc.on; $('sVoidOn').checked=!!x.void.on; $('sRetOn').checked=!!x.ret.on; $('sHeldOn').checked=!!x.cancel_held_on;
+    $('sDiscFree').value=x.disc.free_pct||0;
+    $('sDiscSet').textContent=x.disc.set?'password set':'no password yet'; $('sVoidSet').textContent=x.void.set?'password set':'no password yet'; $('sRetSet').textContent=x.ret.set?'password set':'no password yet';
+    ['sDiscPin','sVoidPin','sRetPin'].forEach(function(i){$(i).value=''});
+  }
+  try{ var sx=S.api('rsec-get'); paintSec(sx.security); }catch(e){}
+  $('secSave').onclick=function(){
+    try{ var r=S.api('rsec-save',{disc:{on:$('sDiscOn').checked,pin:$('sDiscPin').value},void:{on:$('sVoidOn').checked,pin:$('sVoidPin').value},
+            ret:{on:$('sRetOn').checked,pin:$('sRetPin').value},disc_free_pct:Number($('sDiscFree').value||0),cancel_held_on:$('sHeldOn').checked});
+      paintSec(r.security); toast('POS passwords saved'); }
+    catch(e){ toast(e.message,true); }
   };
 })();
 </script>
 </body>
 </html>
+
+<!-- build: V231 build 2026-12-13 -->

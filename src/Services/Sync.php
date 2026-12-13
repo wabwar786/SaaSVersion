@@ -561,6 +561,14 @@ final class Sync
         if (\in_array($table, self::PAYABLE_TABLES, true) && !self::tableExists($table)) {
             try { RetailPayables::ensureSchema(); self::$colCache = []; } catch (\Throwable $e) {}
         }
+        /* V231 — retail sale-counter columns / rtl_pin_log: made on first use.
+           Only for retail rows (rtl_* tables, or account rows that carry an
+           account_no) — a restaurant's rows never trigger it. */
+        static $v231 = false;
+        if (!$v231 && (\strncmp($table, 'rtl_', 4) === 0 || ($table === 'cashier_shifts' && \array_key_exists('account_no', (array)($rows[0] ?? []))))) {
+            $v231 = true;
+            try { RetailCounter::ensureSchema(); self::$colCache = []; } catch (\Throwable $e) {}
+        }
         if (\in_array($table, RefundService::TABLES, true) && !self::tableExists($table)) {   /* V226 */
             try { RefundService::ensureSchema(); self::$colCache = []; } catch (\Throwable $e) {}
         }
@@ -2199,4 +2207,4 @@ final class Sync
     }
 }
 
-// build: V226 build 2026-12-09
+// build: V231 build 2026-12-13

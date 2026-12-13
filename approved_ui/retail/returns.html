@@ -3,8 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Return / Refund · Retail OS</title>
+<title>Return / Refund / Void · Retail OS</title>
 <link rel="stylesheet" href="shared.css">
+<style>
+[hidden]{display:none!important}
+.rv{background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-sm)}
+.rv .ch{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.rv .ch h2{font-size:14.5px;margin:0}.rv .sp{flex:1}.rv .mu{color:var(--muted);font-size:12px}
+.rv .how{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.rv .how div{border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:12.5px;line-height:1.5}
+.rv .how kbd{background:#36423d;color:#fff;border-radius:4px;padding:1px 6px;font:700 10.5px Consolas,monospace}
+.rv .flt{display:flex;gap:8px;padding:9px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
+.rv .flt input,.rv .flt select{height:32px;border:1px solid var(--line-strong);border-radius:6px;padding:0 9px;font:inherit;width:auto}
+.rv table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.rv th{font-size:10.5px;color:var(--muted);text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);background:var(--surface-2);white-space:nowrap}
+.rv td{padding:0 9px;height:31px;border-bottom:1px solid var(--line);font-size:12.5px;white-space:nowrap}
+.rv .n{text-align:right}
+.rv .tg{font-size:10px;font-weight:800;border-radius:4px;padding:2px 6px;border:1px solid}
+.tg.v{color:#9a5b00;background:#fbf4e6;border-color:#ead7b0}.tg.r{color:#b3261e;background:#fbefed;border-color:#ebc4bf}
+.rv tfoot td{font-weight:800;background:var(--surface-2)}
+</style>
 </head>
 <body>
 <div class="app">
@@ -12,10 +30,25 @@
   <main class="main">
     <header class="header">
       <button class="menu-btn" id="menuBtn">&#9776;</button>
-      <div class="header-title"><h1>Return / Refund</h1><p>Bill wapas — stock aur khata dono theek hote hain</p></div>
+      <div class="header-title"><h1>Return / Refund / Void</h1><p>Done at the POS with two keys &mdash; every void and return is listed here</p></div>
       <div class="header-spacer"></div>
     </header>
-    <div class="content"></div>
+    <div class="content">
+      <div class="rv">
+        <div class="ch"><h2>Voids &amp; returns</h2><span class="mu" id="who"></span><span class="sp"></span><a class="btn sm primary" href="pos.html">Open POS</a></div>
+        <div class="how">
+          <div><kbd>F11</kbd> then scan &mdash; <b>Void</b>: takes the item out of the current, unpaid bill. The line stays on the bill struck through (theft check). <kbd>Ctrl+F11</kbd> voids the whole bill.</div>
+          <div><kbd>F12</kbd> then scan &mdash; <b>Return</b>: the item comes back at the rate the customer paid on its last bill; stock goes back in; the money comes out of the cashier&rsquo;s own account (or goes to khata).</div>
+        </div>
+        <div class="flt">
+          <select id="fKind"><option value="">Voids and returns</option><option value="VOID">Voids only</option><option value="RETURN">Returns only</option></select>
+          <span class="mu">From</span><input id="fFrom" type="date"><span class="mu">to</span><input id="fTo" type="date">
+          <input id="fAcct" placeholder="Account no. (C1-261213-1)" style="width:200px">
+        </div>
+        <table><thead><tr><th>Time</th><th>Type</th><th>Bill #</th><th>Account</th><th>Counter</th><th>Cashier</th><th>Item</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th><th>From bill</th><th>Approved by</th></tr></thead>
+          <tbody id="rows"></tbody><tfoot id="foot"></tfoot></table>
+      </div>
+    </div>
   </main>
 </div>
 <div class="scrim" id="scrim"></div>
@@ -23,11 +56,31 @@
 <script src="store.js"></script>
 <script src="retail_api.js"></script>
 <script src="shell.js" data-active="void"></script>
-<script src="module_config.js"></script>
-<script src="doc.js"></script>
-<script src="doc_config.js"></script>
-<script>RetailDoc.render(DOC_CONFIGS['returns']);</script>
+<script>
+(function(){
+  'use strict';
+  var $=function(i){return document.getElementById(i)}, S=window.RetailStore, BOOT=S.boot||{};
+  function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function n2(x){return (Math.round((Number(x)||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2})}
+  var d=new Date(), today=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  $('fFrom').value=today; $('fTo').value=today;
+  $('who').textContent=BOOT.is_boss?'all cashiers':'your own bills only';
+  function load(){
+    var rows=[]; try{ rows=S.api('rpos-voids&kind='+$('fKind').value+'&from='+$('fFrom').value+'&to='+$('fTo').value+'&account='+encodeURIComponent($('fAcct').value.trim())).rows||[]; }catch(e){}
+    var tv=0,tr=0;
+    $('rows').innerHTML=rows.map(function(x){ if(x.kind==='VOID') tv+=Number(x.line_total); else tr+=Number(x.line_total);
+      return '<tr><td>'+esc(String(x.sold_at).slice(0,16))+'</td><td>'+(x.kind==='VOID'?'<span class="tg v">VOID</span>':'<span class="tg r">RETURN</span>')+'</td>'+
+        '<td><b>'+esc(x.bill_seq?String(x.bill_seq).padStart(4,'0'):x.bill_no)+'</b></td><td>'+esc(x.account_no||'')+'</td><td>'+esc(x.counter_name)+'</td><td>'+esc(x.cashier_name)+'</td>'+
+        '<td>'+esc(x.product_name)+'</td><td class="n">'+n2(x.qty)+'</td><td class="n">'+n2(x.unit_price)+'</td><td class="n">'+n2(x.line_total)+'</td>'+
+        '<td>'+esc(x.ref_bill_no||'')+'</td><td>'+esc(x.approved_by||'—')+'</td></tr>'}).join('')||'<tr><td colspan="12" class="mu" style="text-align:center;height:50px">Nothing in these dates</td></tr>';
+    $('foot').innerHTML=rows.length?'<tr><td colspan="9">'+rows.length+' lines · voids '+n2(tv)+' · returns '+n2(tr)+'</td><td class="n">'+n2(tv+tr)+'</td><td colspan="2"></td></tr>':'';
+  }
+  ['fKind','fFrom','fTo'].forEach(function(id){$(id).addEventListener('change',load)});
+  var t=null; $('fAcct').addEventListener('input',function(){clearTimeout(t);t=setTimeout(load,300)});
+  load();
+})();
+</script>
 </body>
 </html>
 
-<!-- build: V154 build 2026-10-13 -->
+<!-- build: V231 build 2026-12-13 -->

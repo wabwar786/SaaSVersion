@@ -92,7 +92,7 @@
         provider:'FBR',providerSub:'localhost fiscal service',offlineOnly:true,
         note:'The FBR fiscal service runs on the same computer as the POS (localhost:8524). '+
              'The cloud (Railway) cannot reach it — so this module runs only in the offline version.',
-        fields:[['provider','Provider','select',['NONE','FBR','KPRA','PRA']],
+        fields:[['provider','Provider','select',['NONE','FBR','KPRA']],
                 ['service_url','Fiscal service URL','text','http://localhost:8524/api/IMSFiscal/GetInvoiceNumberByModel'],
                 ['pos_id','POS ID','text',''],['ntn','NTN','text',''],
                 ['access_key','Access key','text',''],
@@ -154,19 +154,36 @@
     setTimeout(function(){t.className='toast'},1800);
   }
 
-  /* Pending queue sirf offline node par maani rakhti hai */
-  if(S&&S.online&&!blocked){
-    try{ var r=S.api('fiscal-pending'); $('kPending').textContent=(r.pending&&r.pending.length)||0; }
+  /* V231 — real settings (site_settings group "fiscal", same as the restaurant) */
+  var canEdit=!!(S.boot&&S.boot.is_boss);
+  if(S&&S.online&&region.code==='PK'){
+    try{ var st=S.api('settings-get').settings||{};
+      document.querySelectorAll('#frm [data-k]').forEach(function(el){ var v=st['fiscal_'+el.getAttribute('data-k')]; if(v!=null&&v!=='') el.value=v; }); }catch(e){}
+  }
+  if(!canEdit){ $('btnSave').disabled=true; $('btnTest').disabled=true; }
+  function pend(){
+    if(!(S&&S.online)||blocked){ $('kPending').textContent=blocked?'\u2014':'0'; return; }
+    try{ var r=S.api('rfiscal-pending'); $('kPending').textContent=(r.pending&&r.pending.length)||0;
+      $('kProvSub').textContent=r.enabled?'sending bills to FBR':(r.available_here?'off \u2014 choose FBR and save':'off for this business (Super Admin)'); }
     catch(e){ $('kPending').textContent='0'; }
-  }else $('kPending').textContent=blocked?'—':'0';
-
+  }
+  pend();
+  var rb=document.createElement('button'); rb.className='btn'; rb.textContent='Retry pending'; $('btnTest').parentNode.insertBefore(rb,$('btnTest'));
+  rb.onclick=function(){ try{ var r=S.api('rfiscal-retry',{}); toast('Sent '+r.sent+' \u00b7 still pending '+r.pending); pend(); }catch(e){ toast(e.message,true); } };
   $('btnTest').onclick=function(){
     if(blocked)return;
-    try{ S.api('fiscal-test'); toast('Connection ok'); }
+    try{ var r=S.api('fiscal-test'); var x=r.result||{}; toast(x.message||'Connection ok',!x.ok); }
     catch(e){ toast(e.message||'Connection failed',true); }
   };
-  $('btnSave').onclick=function(){ if(!blocked) toast('Settings saved'); };
+  $('btnSave').onclick=function(){
+    if(blocked)return;
+    var d={}; document.querySelectorAll('#frm [data-k]').forEach(function(el){ d['fiscal_'+el.getAttribute('data-k')]=el.value; });
+    if(region.code!=='PK'){ toast('Saved'); return; }
+    try{ S.api('settings-save',d); toast('FBR settings saved'); pend(); }catch(e){ toast(e.message||'Could not save',true); }
+  };
 })();
 </script>
 </body>
 </html>
+
+<!-- build: V231 build 2026-12-13 -->

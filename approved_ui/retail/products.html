@@ -128,8 +128,18 @@
           <h4>Box / carton sale</h4>
           <div class="f"><label for="box">Box code</label><input id="box" data-next="pack" placeholder="Scan box barcode" maxlength="40"><span class="hint" id="boxHint">Scanning it sells the full box</span></div>
           <div class="f"><label for="pack">Box size (pcs in 1 box)</label><input id="pack" data-next="bprice" placeholder="e.g. 6" inputmode="decimal"></div>
-          <div class="f"><label for="bprice">Box sale price</label><input id="bprice" data-next="qty" inputmode="decimal" placeholder="Auto"><span class="mg" id="bpHint"></span></div>
+          <div class="f"><label for="bprice">Box sale price</label><input id="bprice" data-next="ttype" inputmode="decimal" placeholder="Auto"><span class="mg" id="bpHint"></span></div>
           <div class="f w3"><span class="hint" id="bmg"></span></div>
+        </div>
+        <!-- V231 — tax of the item (FBR) -->
+        <div class="bx">
+          <h4>Tax (FBR)</h4>
+          <div class="f"><label for="ttype">Tax type</label><select id="ttype" data-next="trate">
+            <option value="">From department</option><option value="T">T · Standard (in price)</option><option value="R">R · 3rd Schedule (on MRP)</option>
+            <option value="E">E · Exempt / 0%</option><option value="X">X · Other rate</option></select><span class="hint" id="tHint"></span></div>
+          <div class="f"><label for="trate">Rate %</label><input id="trate" data-next="tmrp" inputmode="decimal" placeholder="18"></div>
+          <div class="f"><label for="tmrp">MRP (printed price)</label><input id="tmrp" data-next="tpct" inputmode="decimal" placeholder="only for R"></div>
+          <div class="f w3"><label for="tpct">PCT / HS code</label><input id="tpct" data-next="qty" maxlength="12" placeholder="e.g. 1507.9000 (empty = department / default)"></div>
         </div>
         <div class="f"><label for="qty">Opening qty (pcs)</label><input id="qty" data-next="save" inputmode="decimal"><span class="hint" id="qtyHint">Only for a new item</span></div>
       </form>
@@ -357,9 +367,20 @@
     $('qty').disabled = !!edit; $('qtyHint').textContent = edit ? 'Stock changes through Purchase / Stock Count' : 'Only for a new item';
     $('qty').previousElementSibling.textContent = edit ? 'Stock (pcs)' : 'Opening qty (pcs)';
   }
+  /* V231 — tax block: rate only where it matters, MRP only for R */
+  function taxUi() {
+    var t = $('ttype').value;
+    $('trate').disabled = (t === '' || t === 'E'); $('tmrp').disabled = (t !== 'R');
+    if (t === 'E' || t === '') $('trate').value = '';
+    if (t !== 'R') $('tmrp').value = '';
+    if ((t === 'T' || t === 'R') && !$('trate').value) $('trate').placeholder = '18';
+    $('tHint').textContent = t === '' ? 'Uses the department tax' : t === 'R' ? 'Tax is 18% of the MRP even after a discount' : t === 'E' ? 'No tax; still sent to FBR at 0%' : t === 'X' ? 'Enter the rate' : 'Tax is inside the sale price';
+  }
+  $('ttype').addEventListener('change', taxUi);
   function clearForm(noFocus) {
     EDIT = null; CHK = {};
-    ['bc', 'nm', 'cost', 'sale', 'box', 'qty', 'bprice'].forEach(function (k) { $(k).value = ''; $(k).classList.remove('err'); });
+    ['bc', 'nm', 'cost', 'sale', 'box', 'qty', 'bprice', 'trate', 'tmrp', 'tpct'].forEach(function (k) { $(k).value = ''; $(k).classList.remove('err'); });
+    $('ttype').value = ''; taxUi();
     $('co').value = '';
     $('nmHint').textContent = '';
     $('pack').value = '1';
@@ -376,6 +397,7 @@
     if (x.base_unit_id) $('unit').value = x.base_unit_id;
     $('pack').value = x.packing || 1; $('box').value = x.box_code || ''; $('qty').value = f(x.stock_qty);
     $('bprice').value = x.packing > 1 && x.box_price > 0 && Math.abs(x.box_price - x.packing * x.retail_price) > 0.004 ? x.box_price : '';
+    $('ttype').value = x.tax_type || (Number(x.tax_rate) > 0 ? 'T' : ''); $('trate').value = Number(x.tax_rate) > 0 ? Number(x.tax_rate) : ''; $('tmrp').value = Number(x.mrp) > 0 ? Number(x.mrp) : ''; $('tpct').value = x.pct_code || ''; taxUi();
     $('nmHint').textContent = '';
     setMode(true); dupCheck(); boxCheck(); margin(); paintSel();
     $('nm').focus(); $('nm').select();
@@ -402,6 +424,7 @@
     }
     if (e.target.id === 'box' && !boxCheck()) return;
     if (n === 'save') { save(); return; }
+    while ($(n) && $(n).disabled && $(n).dataset.next) { n = $(n).dataset.next; if (n === 'save') { save(); return; } }
     $(n).focus(); if ($(n).select) $(n).select();
   });
   /* V211 — choosing Department / Category / Company on the left filters
@@ -427,6 +450,9 @@
     if (!boxCheck()) { toast('Fix the box code', true); $('box').focus(); return; }
     if (num($('bprice').value) < 0) { toast('Box sale price cannot be negative', true); $('bprice').focus(); return; }
     if (num($('bprice').value) > 0 && (num($('pack').value) || 1) <= 1) { toast('Enter the box size (pcs in 1 box) for the box price', true); $('pack').focus(); return; }
+    if ($('ttype').value === 'R' && !(num($('tmrp').value) > 0)) { toast('3rd Schedule item: enter the printed retail price (MRP)', true); $('tmrp').focus(); return; }
+    if ($('ttype').value === 'R' && sale > num($('tmrp').value) + 0.001) { toast('Sale price cannot be more than the MRP', true); $('sale').focus(); return; }
+    if ($('ttype').value === 'X' && !(num($('trate').value) > 0)) { toast('Enter the tax rate for "Other rate"', true); $('trate').focus(); return; }
     if (cost && sale < cost && !confirm('Sale price is below cost. Save anyway?')) { $('sale').focus(); return; }
     var same = api('ritems-list&' + q({ name: nm, size: 50 }));
     if (same.ok) {
@@ -439,7 +465,8 @@
       id: EDIT ? EDIT.id : '', code: code, auto: !EDIT && code === AUTO ? 1 : 0, name: nm,
       department_id: $('dept').value, category_id: $('cat').value, company: $('co').value,
       cost_price: cost, sale_price: sale, unit_id: $('unit').value, packing: num($('pack').value) || 1,
-      box_code: $('box').value.trim(), box_price: num($('bprice').value), opening_qty: EDIT ? 0 : num($('qty').value)
+      box_code: $('box').value.trim(), box_price: num($('bprice').value), opening_qty: EDIT ? 0 : num($('qty').value),
+      tax_type: $('ttype').value, tax_rate: num($('trate').value), mrp: num($('tmrp').value), pct_code: $('tpct').value.trim()
     });
     $('save').disabled = false;
     if (!r.ok) { toast(r.message || 'Could not save', true); return; }
@@ -621,4 +648,4 @@
 </body>
 </html>
 
-<!-- build: V228 build 2026-12-13 -->
+<!-- build: V231 build 2026-12-13 -->

@@ -229,8 +229,10 @@ final class RetailItems
 
     public static function one(string $id): ?array
     {
+        RetailCounter::ensureSchema();
         $q = DB::pdo()->prepare("SELECT p.id, p.name, p.department_id, p.category_id, p.brand_id, p.base_unit_id,
                                         p.cost_price, p.retail_price, p.stock_qty, p.status,
+                                        p.tax_type, p.tax_rate, p.mrp, p.pct_code,
                                         d.name dept, c.name cat, br.name company, un.code unit
                                    FROM rtl_products p
                               LEFT JOIN rtl_departments d ON d.id=p.department_id
@@ -306,6 +308,25 @@ final class RetailItems
         if ($open < 0) throw new \RuntimeException('Opening qty cannot be negative');
         if ($boxPrice < 0) throw new \RuntimeException('Box sale price cannot be negative');
         if ($box !== '' && $box === $code) throw new \RuntimeException('Box code must be different from the item code');
+
+        /* V231 — tax of the item: T 18% / R 3rd Schedule (on MRP) / E exempt / X other rate.
+           Empty = take it from the department. */
+        $taxSet = \array_key_exists('tax_type', $d);
+        $tType = \strtoupper(\trim((string)($d['tax_type'] ?? '')));
+        $tRate = (float)($d['tax_rate'] ?? 0);
+        $tMrp  = \round((float)($d['mrp'] ?? 0), 2);
+        $tPct  = \trim((string)($d['pct_code'] ?? ''));
+        if ($taxSet) {
+            if (!\in_array($tType, ['', 'T', 'R', 'E', 'X'], true)) throw new \RuntimeException('Unknown tax type');
+            if ($tPct !== '' && !\preg_match('/^[0-9.]{4,12}$/', $tPct)) throw new \RuntimeException('PCT / HS code: numbers only, e.g. 1507.9000');
+            if (\in_array($tType, ['T', 'R'], true) && $tRate <= 0) $tRate = 18.0;
+            if ($tType === 'E') $tRate = 0.0;
+            if ($tType === 'X' && ($tRate <= 0 || $tRate > 100)) throw new \RuntimeException('Enter the tax rate for "Other rate"');
+            if ($tType === 'R') {
+                if ($tMrp <= 0) throw new \RuntimeException('3rd Schedule item: enter the printed retail price (MRP)');
+                if ($sale > $tMrp + 0.001) throw new \RuntimeException('Sale price cannot be more than the printed retail price (MRP ' . \number_format($tMrp, 2) . ')');
+            }
+        }
 
         $p = DB::pdo();
         $dq = $p->prepare("SELECT COUNT(*) FROM rtl_departments WHERE id=? AND tenant_id=? AND deleted_at IS NULL");
@@ -397,6 +418,11 @@ final class RetailItems
                   ->execute([\uuid(), $tid, $pid, $box ?: null, $pack, \round($cost * $pack, 2), $boxSale]);
             }
         });
+        if ($taxSet) {
+            RetailCounter::ensureSchema();
+            $p->prepare("UPDATE rtl_products SET tax_type=?, tax_rate=?, mrp=?, pct_code=?, row_version=row_version+1 WHERE id=? AND tenant_id=?")
+              ->execute([$tType ?: null, $tRate, $tMrp > 0 ? $tMrp : 0, $tPct ?: null, $pid, $tid]);
+        }
         try { Audit::log($old ? 'UPDATE' : 'CREATE', 'retail_items', ['id' => $pid, 'label' => $code.' '.$name]); } catch (\Throwable $e) {}
         return ['item' => self::one($pid), 'next_code' => self::nextCode()];
     }
@@ -501,4 +527,4 @@ final class RetailItems
     }
 }
 
-// build: V228 build 2026-12-13
+// build: V231 build 2026-12-13

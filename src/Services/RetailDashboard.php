@@ -46,7 +46,7 @@ final class RetailDashboard
                     COALESCE(SUM(paid_card),0) card,
                     COALESCE(SUM(CASE WHEN payment_method='CREDIT' THEN total ELSE 0 END),0) credit,
                     COALESCE(SUM(payment_method='CREDIT'),0) credit_bills
-               FROM rtl_sales WHERE tenant_id=? AND site_id=? AND deleted_at IS NULL
+               FROM rtl_sales WHERE tenant_id=? AND site_id=? AND deleted_at IS NULL AND status<>'Void'
                 AND sold_at >= ? AND sold_at < ? + INTERVAL 1 DAY");
         $q->execute([$tid, $sid, $a, $b]);
         $s = $q->fetch(PDO::FETCH_ASSOC) ?: [];
@@ -55,8 +55,8 @@ final class RetailDashboard
                 AND posted_at >= ? AND posted_at < ? + INTERVAL 1 DAY");
         $r->execute([$tid, $sid, $a, $b]);
         $ret = $r->fetch(PDO::FETCH_ASSOC) ?: [];
-        $g = $pdo->prepare("SELECT COALESCE(SUM(i.line_total - i.qty * p.cost_price),0) gp,
-                                   COALESCE(SUM(CASE WHEN p.cost_price > 0 THEN i.line_total ELSE 0 END),0) costed
+        $g = $pdo->prepare("SELECT COALESCE(SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END) - (CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END) * p.cost_price),0) gp,
+                                   COALESCE(SUM(CASE WHEN p.cost_price > 0 THEN (CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END) ELSE 0 END),0) costed
                FROM rtl_sale_items i JOIN rtl_sales s ON s.id=i.sale_id
                LEFT JOIN rtl_products p ON p.id=i.product_id
               WHERE s.tenant_id=? AND s.site_id=? AND s.deleted_at IS NULL AND i.deleted_at IS NULL
@@ -77,6 +77,7 @@ final class RetailDashboard
 
     public static function data(array $f): array
     {
+        RetailCounter::ensureSchema();   /* V231: line_kind column */
         $pdo = DB::pdo(); $tid = tenant_id(); $sid = site_id();
         [$period, $a, $b] = self::range($f);
         $cur = self::sale($pdo, $a, $b);
@@ -174,8 +175,8 @@ final class RetailDashboard
     private static function top(PDO $pdo, string $a, string $b, string $by): array
     {
         $ord = $by === 'qty' ? 'qty' : 'sale';
-        $q = $pdo->prepare("SELECT i.product_id, MAX(i.product_name) name, SUM(i.qty) qty, SUM(i.line_total) sale,
-                                   SUM(CASE WHEN COALESCE(p.cost_price,0) > 0 THEN i.line_total - i.qty * p.cost_price ELSE NULL END) profit
+        $q = $pdo->prepare("SELECT i.product_id, MAX(i.product_name) name, SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)) qty, SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END)) sale,
+                                   SUM(CASE WHEN COALESCE(p.cost_price,0) > 0 THEN (CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END) - (CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END) * p.cost_price ELSE NULL END) profit
                FROM rtl_sale_items i JOIN rtl_sales s ON s.id=i.sale_id LEFT JOIN rtl_products p ON p.id=i.product_id
               WHERE s.tenant_id=? AND s.site_id=? AND s.deleted_at IS NULL AND i.deleted_at IS NULL
                 AND s.sold_at >= ? AND s.sold_at < ? + INTERVAL 1 DAY
@@ -187,7 +188,7 @@ final class RetailDashboard
 
     private static function departments(PDO $pdo, string $a, string $b): array
     {
-        $q = $pdo->prepare("SELECT COALESCE(d.name,'No department') name, SUM(i.line_total) t
+        $q = $pdo->prepare("SELECT COALESCE(d.name,'No department') name, SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END)) t
                FROM rtl_sale_items i JOIN rtl_sales s ON s.id=i.sale_id LEFT JOIN rtl_products p ON p.id=i.product_id
                LEFT JOIN rtl_departments d ON d.id=p.department_id
               WHERE s.tenant_id=? AND s.site_id=? AND s.deleted_at IS NULL AND i.deleted_at IS NULL
@@ -230,7 +231,7 @@ final class RetailDashboard
         if ($month < 1 || $month > 12) $month = (int)\date('n');
         if ($year < 2000 || $year > 2100) $year = (int)\date('Y');
         $a = \sprintf('%04d-%02d-01', $year, $month); $b = \date('Y-m-t', \strtotime($a));
-        $s = $pdo->prepare("SELECT DAY(s.sold_at) d, SUM(i.qty) q, SUM(i.line_total) t FROM rtl_sale_items i JOIN rtl_sales s ON s.id=i.sale_id
+        $s = $pdo->prepare("SELECT DAY(s.sold_at) d, SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)) q, SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END)) t FROM rtl_sale_items i JOIN rtl_sales s ON s.id=i.sale_id
               WHERE i.tenant_id=? AND i.product_id=? AND i.deleted_at IS NULL AND s.deleted_at IS NULL AND s.sold_at >= ? AND s.sold_at < ? + INTERVAL 1 DAY GROUP BY d");
         $s->execute([$tid, $pid, $a, $b]);
         $sold = []; $sq = 0.0; $st = 0.0; foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) { $sold[(int)$r['d']] = (float)$r['q']; $sq += (float)$r['q']; $st += (float)$r['t']; }
@@ -260,4 +261,4 @@ final class RetailDashboard
     }
 }
 
-// build: V230 build 2026-12-13
+// build: V231 build 2026-12-13

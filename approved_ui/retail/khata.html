@@ -5,26 +5,122 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Customer Credit / Khata · Retail OS</title>
 <link rel="stylesheet" href="shared.css">
+<style>
+[hidden]{display:none!important}
+.kh{background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-sm)}
+.kh .ch{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.kh .ch h2{font-size:14.5px;margin:0}.kh .sp{flex:1}.kh .mu{color:var(--muted);font-size:12px}
+.kh .flt{display:flex;gap:10px;padding:9px 14px;border-bottom:1px solid var(--line);align-items:center}
+.kh .flt input[type=search]{height:32px;border:1px solid var(--line-strong);border-radius:6px;padding:0 9px;font:inherit;width:260px}
+.kh table,.lg{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.kh th,.lg th{font-size:10.5px;color:var(--muted);text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);background:var(--surface-2);white-space:nowrap}
+.kh td,.lg td{padding:0 9px;height:32px;border-bottom:1px solid var(--line);font-size:12.5px;white-space:nowrap}
+.n{text-align:right}
+.kh .note{font-size:11.5px;color:var(--muted);padding:9px 14px;background:var(--surface-2);border-top:1px solid var(--line)}
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fg label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:var(--muted)}
+.fg input,.fg select{height:38px;border:1px solid var(--line-strong);border-radius:7px;padding:0 10px;font:inherit;width:100%}
+.fg .amt{font-size:20px;font-weight:800;text-align:right}
+.kh input[type=checkbox]{width:16px!important;height:16px!important;min-width:0;vertical-align:-3px;margin-right:4px}
+.warn{background:var(--warn-soft);color:var(--warn);padding:8px 10px;border-radius:7px;font-size:12px;margin-top:10px}
+</style>
 </head>
 <body>
 <div class="app">
   <aside class="sidebar" id="side"></aside>
   <main class="main">
     <header class="header">
-      <button class="menu-btn" id="menuBtn">☰</button>
-      <div class="header-title"><h1>Customer Credit / Khata</h1><p>Credit accounts and limits</p></div>
+      <button class="menu-btn" id="menuBtn">&#9776;</button>
+      <div class="header-title"><h1>Customer Credit / Khata</h1><p>Balances, ledger and receiving payment</p></div>
       <div class="header-spacer"></div>
     </header>
-    <div class="content"></div>
+    <div class="content">
+      <div class="kpis">
+        <div class="kpi warn"><div class="lab">Total receivable</div><div class="val" id="kDue">&mdash;</div><div class="sub" id="kDueSub">&mdash;</div></div>
+        <div class="kpi"><div class="lab">Customers with khata</div><div class="val" id="kN">&mdash;</div><div class="sub">balance above 0</div></div>
+        <div class="kpi info"><div class="lab">Receiving cash goes to</div><div class="val" id="kAcct" style="font-size:16px">&mdash;</div><div class="sub" id="kAcctSub">&mdash;</div></div>
+      </div>
+      <div class="kh">
+        <div class="ch"><h2>Customer Credit / Khata</h2><span class="sp"></span><a class="btn sm" href="customers.html">Customers</a></div>
+        <div class="flt"><input type="search" id="q" placeholder="Name or phone"><label class="mu"><input type="checkbox" id="onlyDue" checked> Only with balance</label></div>
+        <table><thead><tr><th>Customer</th><th>Phone</th><th>Type</th><th class="n">Limit</th><th class="n">Balance</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+        <div class="note">Cash received for khata goes into the receiving cashier&rsquo;s OWN open account (it shows in his closing). Card / bank receipts do not touch the drawer. A receipt slip prints with the account no.</div>
+      </div>
+    </div>
   </main>
 </div>
 <div class="scrim" id="scrim"></div>
+<div class="modal" id="mRec"><div class="dialog" style="width:min(460px,100%)">
+  <div class="dialog-head"><div><h3 id="rTitle">Receive payment</h3><p id="rSub"></p></div><button class="close" data-close>&times;</button></div>
+  <div class="dialog-body"><div class="fg">
+    <label>Amount<input id="rAmt" class="amt" type="number" min="0" step="any"></label>
+    <label>Method<select id="rMeth"><option value="CASH">Cash</option><option value="CARD">Card</option><option value="BANK">Bank / online</option></select></label>
+    <label style="grid-column:span 2">Note<input id="rNote" placeholder="optional"></label></div>
+    <div class="warn" id="rWarn" hidden></div></div>
+  <div class="dialog-foot"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rOk">Receive &amp; print</button></div>
+</div></div>
+<div class="modal" id="mLed"><div class="dialog" style="width:min(760px,100%)">
+  <div class="dialog-head"><div><h3 id="lTitle">Ledger</h3><p id="lSub"></p></div><button class="close" data-close>&times;</button></div>
+  <div class="dialog-body" style="max-height:60vh;overflow:auto"><table class="lg"><thead><tr><th>Date</th><th>Type</th><th>Bill / ref</th><th>Note</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead><tbody id="lRows"></tbody></table></div>
+  <div class="dialog-foot"><button class="btn" data-close>Close</button></div>
+</div></div>
 <script src="region.js"></script>
 <script src="store.js"></script>
 <script src="retail_api.js"></script>
 <script src="shell.js" data-active="khata"></script>
-<script src="module.js"></script>
-<script src="module_config.js"></script>
-<script>RetailModule.render(MODULE_CONFIGS['khata']);</script>
+<script src="pos_print.js"></script>
+<script>
+(function(){
+  'use strict';
+  var $=function(i){return document.getElementById(i)}, S=window.RetailStore, BOOT=S.boot||{};
+  function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function n2(x){return (Math.round((Number(x)||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2})}
+  function toast(m,err){var t=$('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className='toast show'+(err?' err':'');clearTimeout(t._t);t._t=setTimeout(function(){t.className='toast'},err?3200:1800)}
+  RetailPrint.init(BOOT);
+  var all=[], cur=null;
+  var acct=BOOT.shift&&BOOT.shift.status==='Open'&&String(BOOT.shift.account_no||'').indexOf('-')>0?BOOT.shift:null;
+  $('kAcct').textContent=acct?acct.account_no:'No open account';
+  $('kAcctSub').textContent=acct?('your account · '+acct.counter):(BOOT.is_cashier?'open your account to receive cash':'only card / bank can be received');
+  function load(){
+    try{ all=S.api('retail-customers').rows||[]; }catch(e){ all=[]; }
+    var due=all.filter(function(c){return Number(c.balance)>0});
+    $('kDue').textContent=n2(due.reduce(function(a,c){return a+Number(c.balance)},0)); $('kDueSub').textContent=due.length+' customers';
+    $('kN').textContent=due.length; paint();
+  }
+  function paint(){
+    var q=$('q').value.toLowerCase().trim(), only=$('onlyDue').checked;
+    var rs=all.filter(function(c){return (!only||Number(c.balance)>0)&&(!q||String(c.name).toLowerCase().indexOf(q)>-1||String(c.phone||'').indexOf(q)>-1)}).slice(0,500);
+    $('rows').innerHTML=rs.map(function(c){var over=Number(c.credit_limit)>0&&Number(c.balance)>Number(c.credit_limit);
+      return '<tr><td><b>'+esc(c.name)+'</b></td><td>'+esc(c.phone||'')+'</td><td>'+esc(c.customer_type||'')+'</td><td class="n">'+(Number(c.credit_limit)?n2(c.credit_limit):'no limit')+'</td>'+
+        '<td class="n"><b style="color:'+(over?'var(--danger)':'inherit')+'">'+n2(c.balance)+'</b></td>'+
+        '<td><button class="btn sm" data-l="'+c.id+'">Ledger</button> <button class="btn sm primary" data-r="'+c.id+'">Receive</button></td></tr>'}).join('')||'<tr><td colspan="6" class="mu" style="text-align:center;height:50px">No customers</td></tr>';
+  }
+  $('q').addEventListener('input',paint); $('onlyDue').addEventListener('change',paint);
+  function find(id){return all.filter(function(c){return c.id===id})[0]}
+  $('rows').onclick=function(e){
+    var r=e.target.closest('[data-r]'), l=e.target.closest('[data-l]');
+    if(r){ cur=find(r.getAttribute('data-r')); $('rTitle').textContent='Receive — '+cur.name; $('rSub').textContent='Balance '+n2(cur.balance);
+      $('rAmt').value=''; $('rNote').value=''; $('rMeth').value=acct?'CASH':'BANK'; warn(); $('mRec').classList.add('show'); setTimeout(function(){$('rAmt').focus()},40); }
+    if(l){ var c=find(l.getAttribute('data-l')); var rows=[]; try{ rows=S.api('rpos-ledger&customer_id='+c.id).rows||[]; }catch(err){}
+      $('lTitle').textContent='Ledger — '+c.name; $('lSub').textContent='Balance '+n2(c.balance);
+      $('lRows').innerHTML=rows.map(function(x){return '<tr><td>'+esc(String(x.entry_at).slice(0,16))+'</td><td>'+esc(x.entry_type)+'</td><td>'+esc(x.ref_no||'')+'</td><td>'+esc(x.note||'')+'</td><td class="n">'+(Number(x.debit)?n2(x.debit):'')+'</td><td class="n">'+(Number(x.credit)?n2(x.credit):'')+'</td><td class="n">'+n2(x.balance_after)+'</td></tr>'}).join('')||'<tr><td colspan="7" class="mu">No entries</td></tr>';
+      $('mLed').classList.add('show'); }
+  };
+  function warn(){ var w=$('rWarn'); if($('rMeth').value==='CASH'&&!acct){ w.hidden=false; w.textContent='Cash can be received only by a cashier with an open account (it goes into his closing). Choose Card or Bank, or open your account.'; } else w.hidden=true; }
+  $('rMeth').addEventListener('change',warn);
+  $('rOk').onclick=function(){
+    var a=Number($('rAmt').value||0); if(!(a>0)){toast('Enter the amount',true);return}
+    if(a>Number(cur.balance)+0.001&&!confirm('Amount is more than the balance ('+n2(cur.balance)+'). Receive anyway (advance)?'))return;
+    var r; try{ r=S.api('rpos-receive',{customer_id:cur.id,amount:a,method:$('rMeth').value,note:$('rNote').value}); }catch(err){ toast(err.message,true); return; }
+    document.querySelectorAll('.modal.show').forEach(function(m){m.classList.remove('show')});
+    RetailPrint.print(RetailPrint.html('khata',r)); toast('Received '+n2(a)+' · balance '+n2(r.balance)); load();
+  };
+  $('rAmt').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();$('rOk').click()}});
+  document.addEventListener('click',function(e){if(e.target.closest('[data-close]'))document.querySelectorAll('.modal.show').forEach(function(m){m.classList.remove('show')})});
+  load();
+})();
+</script>
 </body>
 </html>
+
+<!-- build: V231 build 2026-12-13 -->

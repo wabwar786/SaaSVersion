@@ -5,26 +5,101 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Counter Management · Retail OS</title>
 <link rel="stylesheet" href="shared.css">
+<style>
+[hidden]{display:none!important}
+.cm{background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-sm)}
+.cm .ch{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.cm .ch h2{font-size:14.5px;margin:0}.cm .sp{flex:1}.cm .mu{color:var(--muted);font-size:12px}
+.cm table{width:100%;border-collapse:collapse}
+.cm th{font-size:10.5px;color:var(--muted);text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--surface-2);white-space:nowrap}
+.cm td{padding:0 10px;height:36px;border-bottom:1px solid var(--line);font-size:12.5px;white-space:nowrap}
+.cm .tg{font-size:10.5px;font-weight:800;border-radius:4px;padding:2px 7px;border:1px solid}
+.tg.o{color:#1f7a55;background:#eaf5f0;border-color:#c3e1d3}.tg.c{color:var(--muted);background:var(--surface-2);border-color:var(--line)}.tg.x{color:#b3261e;background:#fbefed;border-color:#ebc4bf}
+.cm .note{font-size:11.5px;color:var(--muted);padding:9px 14px;background:var(--surface-2);border-top:1px solid var(--line);line-height:1.5}
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fg label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:var(--muted)}
+.fg input,.fg select{height:36px;border:1px solid var(--line-strong);border-radius:7px;padding:0 10px;font:inherit;font-weight:500;color:var(--ink);width:100%}
+</style>
 </head>
 <body>
 <div class="app">
   <aside class="sidebar" id="side"></aside>
   <main class="main">
     <header class="header">
-      <button class="menu-btn" id="menuBtn">☰</button>
-      <div class="header-title"><h1>Counter Management</h1><p>Cashier, printer and cash drawer per counter</p></div>
+      <button class="menu-btn" id="menuBtn">&#9776;</button>
+      <div class="header-title"><h1>Counter Management</h1><p>Each counter has a code, is fixed to one PC, and has at most one open account</p></div>
       <div class="header-spacer"></div>
     </header>
-    <div class="content"></div>
+    <div class="content">
+      <div class="cm">
+        <div class="ch"><h2>Counters</h2><span class="mu" id="cnt"></span><span class="sp"></span><button class="btn primary sm" id="bAdd">+ Counter</button></div>
+        <table><thead><tr><th>Code</th><th>Name</th><th>PC / device</th><th>Bill printer</th><th>Drawer</th><th>Open account</th><th>Cashier</th><th>Status</th><th></th></tr></thead>
+          <tbody id="rows"></tbody></table>
+        <div class="note">The counter is fixed to its PC the first time a cashier opens an account on it; another PC cannot sell on it. If the PC is changed (or its browser data is cleared), press <b>Free PC</b>. The code (C1, C2…) goes into account and bill numbers, e.g. <b>C1-261213-1/0001</b>.</div>
+      </div>
+    </div>
   </main>
 </div>
 <div class="scrim" id="scrim"></div>
+<div class="modal" id="mEdit"><div class="dialog" style="width:min(520px,100%)">
+  <div class="dialog-head"><div><h3 id="eTitle">Counter</h3><p>Code: 1–6 letters/numbers, e.g. C1</p></div><button class="close" data-close>&times;</button></div>
+  <div class="dialog-body"><div class="fg">
+    <label>Code<input id="eCode" maxlength="6" placeholder="C3"></label>
+    <label>Name<input id="eName" placeholder="Counter 3"></label>
+    <label>PC / device name<input id="eDev" placeholder="COUNTER3-PC"></label>
+    <label>Bill printer<input id="ePrn" placeholder="BlackCopper 80mm"></label>
+    <label>Cash drawer<select id="eDrw"><option>Attached</option><option>None</option></select></label>
+    <label>Status<select id="eSt"><option>Active</option><option>Inactive</option></select></label>
+  </div></div>
+  <div class="dialog-foot"><button class="btn" data-close>Cancel</button><button class="btn primary" id="eSave">Save</button></div>
+</div></div>
 <script src="region.js"></script>
 <script src="store.js"></script>
 <script src="retail_api.js"></script>
 <script src="shell.js" data-active="counters"></script>
-<script src="module.js"></script>
-<script src="module_config.js"></script>
-<script>RetailModule.render(MODULE_CONFIGS['counters']);</script>
+<script>
+(function(){
+  'use strict';
+  var $=function(i){return document.getElementById(i)}, S=window.RetailStore;
+  function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function toast(m,err){var t=$('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className='toast show'+(err?' err':'');clearTimeout(t._t);t._t=setTimeout(function(){t.className='toast'},err?3000:1800)}
+  var rows=[], boss=false, edit=null;
+  function load(){ try{ var r=S.api('rcounter-list'); rows=r.rows||[]; boss=!!r.is_boss; }catch(e){ toast(e.message,true); } paint(); }
+  function paint(){
+    $('bAdd').hidden=!boss;
+    $('cnt').textContent=rows.length+' counters · '+rows.filter(function(r){return r.state==='Selling'}).length+' selling';
+    $('rows').innerHTML=rows.map(function(c){
+      var st=c.state==='Selling'?'<span class="tg o">Selling</span>':c.state==='Inactive'?'<span class="tg x">Inactive</span>':'<span class="tg c">Free</span>';
+      var pc=esc(c.device_name||'—')+(c.bound?' <span class="tg c" title="fixed since '+esc(String(c.device_bound_at||'').slice(0,16))+'">fixed to PC</span>':' <span class="mu">not fixed yet</span>');
+      return '<tr><td><b>'+esc(c.code)+'</b></td><td>'+esc(c.name)+'</td><td>'+pc+'</td><td>'+esc(c.printer||'Default printer')+'</td><td>'+esc(c.drawer)+'</td>'+
+        '<td>'+esc(c.account_no||'—')+'</td><td>'+esc(c.cashier||'—')+'</td><td>'+st+'</td>'+
+        '<td>'+(boss?'<button class="btn sm" data-e="'+c.id+'">Edit</button>'+(c.bound?' <button class="btn sm" data-u="'+c.id+'">Free PC</button>':''):'')+'</td></tr>';
+    }).join('')||'<tr><td colspan="9" class="mu" style="text-align:center;height:50px">No counters</td></tr>';
+  }
+  function open(c){
+    edit=c||null; $('eTitle').textContent=c?'Edit '+c.code:'New counter';
+    var next='C'+(rows.reduce(function(a,r){var n=parseInt(String(r.code).slice(1),10);return isNaN(n)?a:Math.max(a,n)},0)+1);
+    $('eCode').value=c?c.code:next; $('eName').value=c?c.name:('Counter '+next.slice(1)); $('eDev').value=c?(c.device_name||''):'';
+    $('ePrn').value=c?(c.printer||''):''; $('eDrw').value=c?c.drawer:'Attached'; $('eSt').value=c&&!c.active?'Inactive':'Active';
+    $('mEdit').classList.add('show'); setTimeout(function(){$('eName').focus()},40);
+  }
+  $('bAdd').onclick=function(){open(null)};
+  $('rows').onclick=function(e){
+    var b=e.target.closest('[data-e]'); if(b){ open(rows.filter(function(r){return r.id===b.getAttribute('data-e')})[0]); return; }
+    var u=e.target.closest('[data-u]'); if(u){ var c=rows.filter(function(r){return r.id===u.getAttribute('data-u')})[0];
+      if(!confirm('Free '+c.name+' from its PC? The next PC that opens an account on it becomes its PC.'))return;
+      try{ rows=S.api('rcounter-unbind',{id:c.id}).rows; toast(c.name+' is free'); paint(); }catch(err){ toast(err.message,true); } }
+  };
+  $('eSave').onclick=function(){
+    try{ var r=S.api('rcounter-save',{id:edit?edit.id:'',code:$('eCode').value,name:$('eName').value,device_name:$('eDev').value,printer:$('ePrn').value,drawer:$('eDrw').value,status:$('eSt').value});
+      rows=r.rows; paint(); document.querySelectorAll('.modal.show').forEach(function(m){m.classList.remove('show')}); toast('Saved'); }
+    catch(err){ toast(err.message,true); }
+  };
+  document.addEventListener('click',function(e){if(e.target.closest('[data-close]'))document.querySelectorAll('.modal.show').forEach(function(m){m.classList.remove('show')})});
+  load();
+})();
+</script>
 </body>
 </html>
+
+<!-- build: V231 build 2026-12-13 -->

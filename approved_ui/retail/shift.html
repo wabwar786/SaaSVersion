@@ -3,8 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Opening &amp; Closing Shift · Retail OS</title>
+<title>My Account · Retail OS</title>
 <link rel="stylesheet" href="shared.css">
+<style>
+/* V231 — "My Account": the cashier opens, runs and closes his OWN account. */
+[hidden]{display:none!important}
+.sa{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.sa .cd{background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-sm)}
+.sa .ch{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.sa .ch h2{font-size:14.5px;margin:0}.sa .mu{color:var(--muted);font-size:12px}
+.sa .bd{padding:13px 14px}
+.sa .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sa .f{display:flex;flex-direction:column;gap:4px;min-width:0}
+.sa .f label{font-size:11px;font-weight:700;color:var(--muted)}
+.sa .f input,.sa .f select{height:36px;border:1px solid var(--line-strong);border-radius:7px;padding:0 10px;font:inherit;width:100%;min-width:0;background:#fff}
+.sa .f input[readonly]{background:var(--surface-2);font-weight:800}
+.sa .big{height:44px!important;font-size:20px!important;font-weight:800;text-align:right}
+.sa .tg{font-size:10.5px;font-weight:800;border-radius:4px;padding:2px 7px;border:1px solid}
+.sa .tg.o{color:#1f7a55;background:#eaf5f0;border-color:#c3e1d3}.sa .tg.c{color:var(--muted);background:var(--surface-2);border-color:var(--line)}
+.sa .kv{display:grid;grid-template-columns:1fr auto;gap:5px 16px;font-size:13px}
+.sa .kv b{text-align:right;font-variant-numeric:tabular-nums}
+.sa .kv .hr{grid-column:span 2;border-top:1px solid var(--line);margin:3px 0}
+.sa .kv .tot{font-size:16px}
+.sa .den{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px}
+.sa .den div{display:flex;align-items:center;gap:6px;font-size:12.5px}
+.sa .den span{width:56px;text-align:right;color:var(--muted)}
+.sa .den input{width:70px;height:30px;border:1px solid var(--line-strong);border-radius:5px;text-align:right;padding:0 6px;font:inherit}
+.sa .den b{margin-left:auto;font-variant-numeric:tabular-nums}
+.sa .var{margin-top:10px;padding:9px 11px;border-radius:7px;font-weight:800;display:flex;justify-content:space-between}
+.sa .var.short{background:#fbefed;color:#b3261e;border:1px solid #ebc4bf}.sa .var.over{background:#fbf4e6;color:#9a5b00;border:1px solid #ead7b0}.sa .var.ok{background:#eaf5f0;color:#1f7a55;border:1px solid #c3e1d3}
+.sa .note{font-size:11.5px;color:var(--muted);padding:9px 14px;background:var(--surface-2);border-top:1px solid var(--line);line-height:1.5}
+.sa .btn.wide{width:100%;height:42px;font-weight:800}
+.sa table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.sa th{font-size:10.5px;color:var(--muted);text-align:left;padding:6px 9px;border-bottom:1px solid var(--line);background:var(--surface-2);white-space:nowrap}
+.sa td{padding:0 9px;height:31px;border-bottom:1px solid var(--line);font-size:12.5px;white-space:nowrap}
+.sa .n{text-align:right}
+.sa .gate{padding:30px;text-align:center}.sa .gate h2{font-size:17px}.sa .gate p{color:var(--muted);font-size:13px}
+</style>
 </head>
 <body>
 <div class="app">
@@ -12,41 +47,53 @@
   <main class="main">
     <header class="header">
       <button class="menu-btn" id="menuBtn">&#9776;</button>
-      <div class="header-title"><h1>Opening &amp; Closing Shift</h1><p>Opening the counter, counting cash and handover</p></div>
+      <div class="header-title"><h1>Opening &amp; Closing Shift</h1><p>My account &mdash; open it, sell on it, close it. Nothing from another account is ever merged.</p></div>
       <div class="header-spacer"></div>
     </header>
     <div class="content">
-      <div class="kpis">
-        <div class="kpi"><div class="lab">Shift status</div><div class="val" id="kStat">—</div><div class="sub" id="kStatSub">—</div></div>
-        <div class="kpi ok"><div class="lab">Cash sales</div><div class="val" id="kCash">—</div><div class="sub">this shift</div></div>
-        <div class="kpi info"><div class="lab">Card sales</div><div class="val" id="kCard">—</div><div class="sub">this shift</div></div>
-        <div class="kpi warn"><div class="lab">Bills</div><div class="val" id="kBills">—</div><div class="sub">counter par</div></div>
-      </div>
+      <div class="sa" id="root">
+        <!-- not a cashier -->
+        <div class="cd gate" id="vNot" hidden style="width:100%"><h2>Accounts are opened by cashiers</h2>
+          <p>Only a user with the Cashier role opens an account and sells. Owners and managers see every account in <a href="closing.html">Shift Closing History</a>, and can close a forgotten account there.</p></div>
 
-      <div class="split">
-        <section class="panel">
-          <div class="panel-head"><div><h2>Open / close shift</h2><p>This is what makes cash accountable at the counter</p></div></div>
-          <div class="panel-body">
-            <label class="field"><span>Counter</span><select id="fCounter"></select></label>
-            <label class="field"><span>Opening cash <span class="hint">the amount put into the drawer</span></span>
-              <input id="fOpen" type="number" min="0" step="any" placeholder="0"></label>
-            <button class="btn primary" id="btnOpen" style="width:100%;height:44px">Shift kholein</button>
-            <div class="hr" style="height:1px;background:var(--line);margin:16px 0"></div>
-            <label class="field"><span>Counted cash <span class="hint">after counting the drawer</span></span>
-              <input id="fCount" type="number" min="0" step="any" placeholder="0"></label>
-            <div class="note" id="varNote" style="margin-bottom:12px">Expected cash = opening + cash sales &minus; cash expenses.</div>
-            <button class="btn" id="btnClose" style="width:100%;height:44px">Close shift</button>
+        <!-- open -->
+        <div class="cd" id="vOpen" hidden style="width:440px">
+          <div class="ch"><h2>Open my account</h2><span class="tg c">No open account</span></div>
+          <div class="bd g2">
+            <div class="f"><label>Cashier</label><input id="oCashier" readonly></div>
+            <div class="f"><label>Counter</label><select id="oCounter"></select></div>
+            <div class="f"><label>Account no.</label><input id="oAcct" readonly style="font-family:Consolas,monospace"></div>
+            <div class="f"><label>Opening cash (in drawer)</label><input id="oCash" class="big" type="number" min="0" step="any" placeholder="0"></div>
           </div>
-        </section>
+          <div class="note" id="oNote">First bill will be <b>Bill # 0001</b>.</div>
+          <div class="bd"><button class="btn primary wide" id="bOpen">Open account &amp; go to POS (Enter)</button></div>
+        </div>
 
-        <section class="panel">
-          <div class="panel-head"><div><h2>Bills today</h2><p>On this counter</p></div></div>
-          <div class="panel-body flush"><div class="table-wrap"><table class="table">
-            <thead><tr><th>Bill</th><th>Customer</th><th class="num">Total</th><th>Status</th></tr></thead>
-            <tbody id="rows"></tbody></table></div></div>
-        </section>
+        <!-- running -->
+        <div class="cd" id="vRun" hidden style="width:520px">
+          <div class="ch"><h2>My account</h2><span class="tg o">Open</span><span class="mu" id="rHead"></span></div>
+          <div class="bd"><div class="kv" id="rKv"></div></div>
+          <div class="note" id="rNote"></div>
+          <div class="bd" style="padding-top:0"><a class="btn primary wide" href="pos.html" style="display:grid;place-items:center">Go to POS</a></div>
+        </div>
+        <div class="cd" id="vClose" hidden style="width:420px">
+          <div class="ch"><h2>Close my account</h2><span class="mu">count the drawer, note by note</span></div>
+          <div class="bd"><div class="den" id="cDen"></div>
+            <div class="kv" style="margin-top:12px"><span>Counted</span><b id="cCounted">0</b><span>Expected</span><b id="cExp">0</b></div>
+            <div class="var ok" id="cVar"><span>Difference</span><span>0</span></div>
+            <div class="f" style="margin-top:10px"><label>Note (required when short / over)</label><input id="cNote" placeholder="e.g. change given wrong"></div>
+            <button class="btn primary wide" id="bClose" style="margin-top:10px">Close account &amp; print closing slip</button>
+          </div>
+        </div>
+
+        <!-- my recent accounts -->
+        <div class="cd" id="vList" style="width:100%">
+          <div class="ch"><h2>My accounts</h2><span class="mu">last 30</span></div>
+          <table><thead><tr><th>Account</th><th>Counter</th><th>Opened</th><th>Closed</th><th class="n">Bills</th><th class="n">Net sale</th><th class="n">Expected</th><th class="n">Counted</th><th class="n">Short / over</th><th>Status</th><th></th></tr></thead>
+            <tbody id="lRows"></tbody></table>
+        </div>
       </div>
-</div>
+    </div>
   </main>
 </div>
 <div class="scrim" id="scrim"></div>
@@ -54,90 +101,116 @@
 <script src="store.js"></script>
 <script src="retail_api.js"></script>
 <script src="shell.js" data-active="shift"></script>
+<script src="pos_print.js"></script>
 <script>
-/* ============================================================
-   V191 — YEH SCREEN PEHLE SIRF DIKHAWA THI.
-   "Shift kholein" aur "Close shift" sirf toast dikhate the; kuch
-   save nahi hota tha. Cash ka KPI poori tareekh ke aakhri 100 bill
-   jor deta tha, aur diya hua note ginta tha (change minus nahi).
-
-   Ab asal shift (`rshift-*`, RetailShift):
-     - Kholne par opening cash ke sath `cashier_shifts` mein row.
-     - KPI sirf ISI shift ke: cash = note minus change, card alag.
-     - Band karne par gini hui cash, expected aur farq mehfooz — wohi
-       Shift Closing History mein nazar aata hai.
-   ============================================================ */
 (function(){
+  'use strict';
   var $=function(i){return document.getElementById(i)};
-  var S=window.RetailStore,R=window.Region,money=R.money;
+  var S=window.RetailStore, BOOT=S.boot||{};
   function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-  function toast(m,e){var t=$('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}
-    t.textContent=m;t.className='toast show'+(e?' err':'');setTimeout(function(){t.className='toast'},2200)}
-  if(!S.api){ $('kStat').textContent='Offline'; return; }
+  function n2(x){return (Math.round((Number(x)||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2})}
+  function toast(m,err){var t=$('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className='toast show'+(err?' err':'');clearTimeout(t._t);t._t=setTimeout(function(){t.className='toast'},err?3000:1800)}
+  var DEVICE=(function(){try{var k=localStorage.getItem('rtl_device');if(!k){k='PC-'+Math.random().toString(36).slice(2,10).toUpperCase()+Date.now().toString(36).toUpperCase();localStorage.setItem('rtl_device',k)}return k}catch(e){return ''}})();
+  var DEN=BOOT.denoms||[5000,1000,500,100,50,20,10,5,2,1];
+  if(window.RetailPrint) RetailPrint.init(BOOT);
+  var cur=null;
 
-  var counters=S.get('counters')||[], cur=null;
-  var saved=''; try{saved=localStorage.getItem('rtl_counter')||''}catch(e){}
-  $('fCounter').innerHTML=counters.map(function(c){return '<option'+(c.name===saved?' selected':'')+'>'+esc(c.name)+'</option>'}).join('')||'<option>Counter 1</option>';
-  $('varNote').innerHTML='Expected cash = opening + cash sales (cash taken &minus; change) + khata cash received &minus; cash refunds.';
-
-  function bills(){
-    if(!cur){ $('rows').innerHTML='<tr><td colspan="4"><div class="empty" style="padding:24px"><h3>No open shift</h3></div></td></tr>'; return; }
-    var all=[]; try{ all=S.api('rpos-sales&limit=200').rows||[]; }catch(e){}
-    var from=String(cur.date)+' '+String(cur.opened);
-    var me=(S.boot&&S.boot.user&&S.boot.user.id)||'';
-    var mine=all.filter(function(s){return (!me||s.cashier_user_id===me)&&String(s.sold_at).slice(0,16)>=from});
-    $('rows').innerHTML=mine.slice(0,30).map(function(s){
-      return '<tr><td><span class="t-main">'+esc(s.bill_no)+'</span><span class="t-sub">'+esc(String(s.sold_at||'').slice(0,16))+'</span></td>'+
-        '<td>'+esc(s.customer_name||'Walk-in')+'</td><td class="num"><b>'+money(s.total)+'</b></td>'+
-        '<td><span class="tag '+(s.payment_method==='CREDIT'?'warn':'ok')+'">'+esc(s.status||'')+'</span></td></tr>';
-    }).join('')||'<tr><td colspan="4"><div class="empty" style="padding:24px"><h3>No bills in this shift yet</h3></div></td></tr>';
+  function load(){
+    if(!S.online){ return; }
+    if(!BOOT.is_cashier){ $('vNot').hidden=false; $('vList').hidden=true; return; }
+    try{ cur=S.api('rshift-current').shift; }catch(e){ cur=null; }
+    if(cur&&!(cur.account_no&&cur.account_no.indexOf('-')>0&&cur.status==='Open')) cur=null;
+    $('vOpen').hidden=!!cur; $('vRun').hidden=!cur; $('vClose').hidden=!cur;
+    if(cur) paintRun(); else paintOpen();
+    paintList();
   }
-  function paint(){
-    var r=null; try{ r=S.api('rshift-current'); }catch(e){ toast(e.message,true); }
-    cur=r&&r.shift;
-    if(cur){
-      var m=cur.summary||{};
-      $('kStat').textContent='Open';
-      $('kStatSub').textContent='#'+cur.shift+' · '+(cur.counter||'')+' · since '+cur.opened;
-      $('kCash').textContent=money(m.cash_sales||0); $('kCard').textContent=money(m.card_sales||0); $('kBills').textContent=m.bills||0;
-      $('fOpen').value=cur.opening; $('fOpen').disabled=true; $('fCounter').disabled=true;
-      $('btnOpen').disabled=true; $('btnClose').disabled=false;
-    } else {
-      $('kStat').textContent='Closed'; $('kStatSub').textContent='no shift is open for you';
-      $('kCash').textContent=money(0); $('kCard').textContent=money(0); $('kBills').textContent='0';
-      $('fOpen').disabled=false; $('fCounter').disabled=false; $('btnOpen').disabled=false; $('btnClose').disabled=true;
-    }
-    calc(); bills();
+  function paintOpen(){
+    $('oCashier').value=(BOOT.user&&BOOT.user.name)||'';
+    var cs=[]; try{ cs=S.api('rcounter-list').rows||[]; }catch(e){}
+    var mine=cs.filter(function(c){return c.active});
+    var free=mine.filter(function(c){return c.state==='Free'});
+    $('oCounter').innerHTML=mine.map(function(c){
+      var busy=c.state!=='Free';
+      return '<option value="'+c.id+'" data-code="'+esc(c.code)+'"'+(busy?' disabled':'')+'>'+esc(c.code+' · '+c.name)+(busy?' — busy ('+esc(c.cashier||'')+')':'')+'</option>';
+    }).join('');
+    /* this PC's own counter first */
+    var pref=null; try{pref=localStorage.getItem('rtl_counter_id')}catch(e){}
+    if(pref&&free.some(function(c){return c.id===pref})) $('oCounter').value=pref; else if(free[0]) $('oCounter').value=free[0].id;
+    var busyNames=mine.filter(function(c){return c.state!=='Free'}).map(function(c){return c.name+' is busy ('+(c.cashier||'')+(c.opened_at?', open since '+String(c.opened_at).slice(11,16):'')+')'});
+    $('oNote').innerHTML='First bill will be <b>Bill # 0001</b>.'+(busyNames.length?' '+esc(busyNames.join('; '))+' — it cannot be chosen.':'')+(free.length?'':' <b style="color:var(--danger)">No free counter.</b>');
+    acctPreview(); $('oCash').focus();
+  }
+  function acctPreview(){
+    var o=$('oCounter').selectedOptions[0]; if(!o){$('oAcct').value='';return}
+    var d=new Date(), ymd=String(d.getFullYear()).slice(2)+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
+    $('oAcct').value=o.getAttribute('data-code')+'-'+ymd+'-…';
+  }
+  $('oCounter').addEventListener('change',acctPreview);
+  function doOpen(){
+    var cid=$('oCounter').value; if(!cid){toast('Choose a free counter',true);return}
+    var cash=$('oCash').value===''?NaN:Number($('oCash').value);
+    if(!(cash>=0)){ toast('Enter the opening cash (0 if the drawer is empty)',true); $('oCash').focus(); return; }
+    var r; try{ r=S.api('rshift-open',{counter_id:cid,opening_cash:cash,device_key:DEVICE,device_label:navigator.platform+' '+(screen.width+'x'+screen.height)}); }
+    catch(e){ toast(e.message,true); return; }
+    try{localStorage.setItem('rtl_counter_id',cid)}catch(e){}
+    toast('Account '+r.shift.account_no+' opened'); setTimeout(function(){location.href='pos.html'},500);
+  }
+  $('bOpen').onclick=doOpen;
+  $('oCash').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();doOpen()}});
+
+  function paintRun(){
+    var s=cur.summary||{};
+    $('rHead').textContent=cur.account_no+' · '+cur.counter+' · '+cur.cashier+' · since '+cur.opened;
+    var range=s.first_bill?(' ('+String(s.first_bill).padStart(4,'0')+' – '+String(s.last_bill).padStart(4,'0')+')'):'';
+    $('rKv').innerHTML=
+      '<span>Opening cash</span><b>'+n2(cur.opening)+'</b>'+
+      '<span>Bills'+range+'</span><b>'+(s.bills||0)+'</b>'+
+      '<span>Sale (gross)</span><b>'+n2(s.gross)+'</b><span>Discount</span><b>− '+n2(s.discount)+'</b>'+
+      '<span>Returns</span><b>− '+n2(s.returns)+'</b>'+
+      '<span>Cash sale</span><b>'+n2(s.cash_sales)+'</b><span>Card / online</span><b>'+n2(s.card_sales)+'</b><span>Credit (khata)</span><b>'+n2(s.credit_sales)+'</b>'+
+      '<span>Khata received in cash</span><b>+ '+n2(s.khata_cash)+'</b><span>Cash returns (refunds)</span><b>− '+n2(s.cash_refunds)+'</b>'+
+      '<div class="hr"></div><span class="tot"><b style="text-align:left">Expected cash in drawer</b></span><b class="tot">'+n2(cur.expected)+'</b>';
+    $('rNote').innerHTML='Only this account’s bills. Voids: <b>'+(s.voids||0)+'</b> items ('+n2(s.void_total)+'). Held bills: <b>'+(s.held||0)+'</b>'+(s.held?' — finish or cancel them before closing.':'.');
+    $('cExp').textContent=n2(cur.expected);
+    $('cDen').innerHTML=DEN.map(function(d){return '<div><span>'+d+' ×</span><input type="number" min="0" step="1" data-d="'+d+'"><b data-t="'+d+'">0</b></div>'}).join('')+
+      '<div><span>coins</span><input type="number" min="0" step="any" data-d="coins"><b data-t="coins">0</b></div>';
+    calc();
   }
   function calc(){
-    if(!cur){ return; }
-    var counted=Number($('fCount').value||0), expected=Number(cur.expected||0), v=counted-expected;
-    $('varNote').innerHTML='Expected <b>'+money(expected)+'</b> &middot; counted <b>'+money(counted)+'</b> &middot; variance '+
-      (Math.abs(v)<0.01?'<b style="color:var(--ok)">match</b>':'<b style="color:var(--'+(v<0?'danger':'warn')+')">'+money(v)+'</b>');
+    var tot=0;
+    document.querySelectorAll('#cDen input').forEach(function(i){var d=i.getAttribute('data-d'),v=Number(i.value||0),t=d==='coins'?v:Number(d)*v;tot+=t;document.querySelector('[data-t="'+d+'"]').textContent=n2(t)});
+    $('cCounted').textContent=n2(tot);
+    var v=Math.round((tot-cur.expected)*100)/100, el=$('cVar');
+    el.className='var '+(Math.abs(v)<0.01?'ok':(v<0?'short':'over'));
+    el.innerHTML='<span>'+(Math.abs(v)<0.01?'Matches':(v<0?'Short':'Over'))+'</span><span>'+(v<0?'− ':'')+n2(Math.abs(v))+'</span>';
+    return tot;
   }
-  $('fCount').oninput=calc;
-  $('btnOpen').onclick=function(){
-    try{
-      S.api('rshift-open',{counter:$('fCounter').value,opening_cash:Number($('fOpen').value||0)});
-      try{localStorage.setItem('rtl_counter',$('fCounter').value)}catch(e){}
-      toast('Shift opened'); paint();
-    }catch(e){ toast(e.message,true); }
+  $('cDen').addEventListener('input',calc);
+  $('bClose').onclick=function(){
+    var tot=calc(), den={};
+    document.querySelectorAll('#cDen input').forEach(function(i){if(Number(i.value||0)>0)den[i.getAttribute('data-d')]=Number(i.value)});
+    if(!confirm('Close account '+cur.account_no+' with counted cash '+n2(tot)+'?'))return;
+    var r; try{ r=S.api('rshift-close',{id:cur.id,counted:tot,note:$('cNote').value,denoms:den}); }catch(e){ toast(e.message,true); return; }
+    toast('Account '+r.shift.account_no+' closed');
+    if(window.RetailPrint) RetailPrint.print(RetailPrint.html('closing',r.shift));
+    load();
   };
-  $('btnClose').onclick=function(){
-    if(!cur) return;
-    if($('fCount').value===''){ toast('Count the drawer and enter the cash first',true); return; }
-    if(!confirm('Close shift #'+cur.shift+' with counted cash '+money(Number($('fCount').value||0))+'?')) return;
-    try{
-      var r=S.api('rshift-close',{id:cur.id,counted:Number($('fCount').value||0)});
-      var v=Number(r.shift.variance||0);
-      toast('Shift closed · variance '+money(v), v<-0.009);
-      $('fCount').value=''; paint();
-    }catch(e){ toast(e.message,true); }
-  };
-  paint();
+
+  function paintList(){
+    var rows=[]; try{ rows=S.api('rshift-list&limit=30').shifts||[]; }catch(e){}
+    $('lRows').innerHTML=rows.map(function(a){var s=a.summary||{},v=a.variance;
+      return '<tr><td><b>'+esc(a.account_no)+'</b></td><td>'+esc(a.counter)+'</td><td>'+esc(a.date+' '+a.opened)+'</td><td>'+esc(a.closed?String(a.closed_at).slice(0,16):'—')+'</td>'+
+        '<td class="n">'+(s.bills||0)+'</td><td class="n">'+n2(s.total)+'</td><td class="n">'+n2(a.expected)+'</td><td class="n">'+(a.counted==null?'—':n2(a.counted))+'</td>'+
+        '<td class="n" style="color:'+(v<0?'var(--danger)':v>0?'var(--warn)':'inherit')+'">'+(v==null?'—':n2(v))+'</td>'+
+        '<td><span class="tg '+(a.status==='Open'?'o':'c')+'">'+a.status+(a.by_manager?' (by manager)':'')+'</span></td>'+
+        '<td>'+(a.status==='Closed'?'<button class="btn sm" data-slip="'+a.id+'">Slip</button>':'')+'</td></tr>'}).join('')||'<tr><td colspan="11" class="mu" style="text-align:center;height:50px">No accounts yet</td></tr>';
+    $('lRows').onclick=function(e){var b=e.target.closest('[data-slip]');if(!b)return;
+      try{ var a=S.api('rshift-get&id='+b.getAttribute('data-slip')).shift; RetailPrint.print(RetailPrint.html('closing',a)); }catch(err){ toast(err.message,true); } };
+  }
+  load();
 })();
 </script>
 </body>
 </html>
 
-<!-- build: V191 build 2026-11-13 -->
+<!-- build: V231 build 2026-12-13 -->

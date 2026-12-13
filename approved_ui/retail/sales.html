@@ -5,26 +5,107 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sales / Invoices · Retail OS</title>
 <link rel="stylesheet" href="shared.css">
+<style>
+[hidden]{display:none!important}
+.sv{background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-sm)}
+.sv .ch{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.sv .ch h2{font-size:14.5px;margin:0}.sv .sp{flex:1}.sv .mu{color:var(--muted);font-size:12px}
+.sv .flt{display:flex;gap:8px;padding:9px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.sv .flt input,.sv .flt select{height:32px;border:1px solid var(--line-strong);border-radius:6px;padding:0 9px;font:inherit;width:auto;min-width:0}
+.sv table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.sv th{font-size:10.5px;color:var(--muted);text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);background:var(--surface-2);white-space:nowrap}
+.sv td{padding:0 9px;height:32px;border-bottom:1px solid var(--line);font-size:12.5px;white-space:nowrap}
+.sv .n{text-align:right}
+.sv .tg{font-size:10px;font-weight:800;border-radius:4px;padding:2px 6px;border:1px solid}
+.tg.o{color:#1f7a55;background:#eaf5f0;border-color:#c3e1d3}.tg.w{color:#9a5b00;background:#fbf4e6;border-color:#ead7b0}.tg.v{color:#b3261e;background:#fbefed;border-color:#ebc4bf}.tg.c{color:var(--muted);background:var(--surface-2);border-color:var(--line)}
+.sv tfoot td{font-weight:800;background:var(--surface-2)}
+.rc{background:#fff;border:1px solid var(--line);padding:10px;max-height:64vh;overflow:auto}
+</style>
 </head>
 <body>
 <div class="app">
   <aside class="sidebar" id="side"></aside>
   <main class="main">
     <header class="header">
-      <button class="menu-btn" id="menuBtn">☰</button>
-      <div class="header-title"><h1>Sales / Invoices</h1><p>Bills from every counter</p></div>
+      <button class="menu-btn" id="menuBtn">&#9776;</button>
+      <div class="header-title"><h1>Sales / Invoices</h1><p id="sub">Bills of the accounts</p></div>
       <div class="header-spacer"></div>
     </header>
-    <div class="content"></div>
+    <div class="content">
+      <div class="sv">
+        <div class="ch"><h2>Sales / Invoices</h2><span class="mu" id="who"></span><span class="sp"></span><span class="mu">A closed bill cannot be edited &mdash; a mistake is fixed with a Return (F12) at the POS.</span></div>
+        <div class="flt">
+          <input id="fq" placeholder="Bill no. (41) or full no." style="width:220px">
+          <select id="fAcct"><option value="">All accounts</option></select>
+          <select id="fCtr"><option value="">All counters</option></select>
+          <input id="fDate" type="date">
+          <select id="fPay"><option value="">All payment</option><option value="CASH">Cash</option><option value="CARD">Card</option><option value="MIXED">Split</option><option value="CREDIT">Credit</option><option value="REFUND">Returns / refunds</option><option value="VOID">Void bills</option></select>
+        </div>
+        <table><thead><tr><th>Bill #</th><th>Account</th><th>Counter</th><th>Cashier</th><th>Time</th><th>Customer</th><th class="n">Items</th><th>Pay</th><th class="n">Total</th><th>FBR</th><th>Status</th><th></th></tr></thead>
+          <tbody id="rows"></tbody><tfoot id="foot"></tfoot></table>
+      </div>
+    </div>
   </main>
 </div>
 <div class="scrim" id="scrim"></div>
+<div class="modal" id="mView"><div class="dialog" style="width:min(420px,100%)">
+  <div class="dialog-head"><div><h3 id="vTitle">Bill</h3><p id="vSub"></p></div><button class="close" data-close>&times;</button></div>
+  <div class="dialog-body"><div class="rc" id="vBody"></div></div>
+  <div class="dialog-foot"><button class="btn" data-close>Close</button><button class="btn primary" id="vDup">Print duplicate</button></div>
+</div></div>
 <script src="region.js"></script>
 <script src="store.js"></script>
 <script src="retail_api.js"></script>
 <script src="shell.js" data-active="sales"></script>
-<script src="module.js"></script>
-<script src="module_config.js"></script>
-<script>RetailModule.render(MODULE_CONFIGS['sales']);</script>
+<script src="pos_print.js"></script>
+<script>
+(function(){
+  'use strict';
+  var $=function(i){return document.getElementById(i)}, S=window.RetailStore, BOOT=S.boot||{};
+  function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function n2(x){return (Math.round((Number(x)||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2})}
+  function toast(m,err){var t=$('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=m;t.className='toast show'+(err?' err':'');clearTimeout(t._t);t._t=setTimeout(function(){t.className='toast'},err?3000:1800)}
+  RetailPrint.init(BOOT);
+  var boss=!!BOOT.is_boss, rows=[], cur=null;
+  $('who').textContent=boss?'all accounts':'your own account only';
+  $('fCtr').hidden=!boss;
+  try{
+    var acc=S.api('rshift-list&limit=60').shifts||[];
+    $('fAcct').innerHTML=(boss?'<option value="">All accounts</option>':'')+acc.filter(function(a){return a.account_no.indexOf('-')>0}).map(function(a){
+      return '<option value="'+esc(a.account_no)+'">'+esc(a.account_no)+(a.mine?' (mine)':'')+(boss?' · '+esc(a.cashier):'')+(a.status==='Open'?' · open':'')+'</option>'}).join('');
+    var ctr=BOOT.counters_v2||[];
+    $('fCtr').innerHTML='<option value="">All counters</option>'+ctr.map(function(c){return '<option value="'+esc(c.name)+'">'+esc(c.code+' · '+c.name)+'</option>'}).join('');
+  }catch(e){}
+  function load(){
+    var qs='limit=300&q='+encodeURIComponent($('fq').value.trim())+'&account='+encodeURIComponent($('fAcct').value)+'&counter='+encodeURIComponent($('fCtr').value)+'&date='+$('fDate').value+'&pay='+$('fPay').value;
+    try{ rows=S.api('rpos-sales&'+qs).rows||[]; }catch(e){ rows=[]; toast(e.message,true); }
+    var tot=0;
+    $('rows').innerHTML=rows.map(function(x,i){
+      var lab=x.bill_seq?String(x.bill_seq).padStart(4,'0'):x.bill_no; if(x.status!=='Void') tot+=Number(x.total);
+      var st=x.status==='Void'?'<span class="tg v">Void</span>':x.status==='Refund'?'<span class="tg v">Refund</span>':x.status==='Credit'?'<span class="tg w">Credit</span>':'<span class="tg o">Done</span>';
+      var fb=x.fbr_status==='SENT'?'<span class="tg o">Sent</span>':(x.fbr_status?'<span class="tg w">'+esc(x.fbr_status)+'</span>':'—');
+      return '<tr><td><b>'+esc(lab)+'</b></td><td>'+esc(x.account_no||'—')+'</td><td>'+esc(x.counter_name)+'</td><td>'+esc(x.cashier_name)+'</td><td>'+esc(String(x.sold_at).slice(0,16))+'</td>'+
+        '<td>'+esc(x.customer_name)+'</td><td class="n">'+(x.line_count||0)+(Number(x.void_count)?' <span class="tg w">'+x.void_count+' void</span>':'')+'</td><td>'+esc(x.payment_method)+'</td><td class="n">'+n2(x.total)+'</td><td>'+fb+'</td><td>'+st+'</td>'+
+        '<td><button class="btn sm" data-v="'+i+'">View</button> '+(x.status!=='Void'?'<button class="btn sm" data-d="'+i+'">Duplicate</button>':'')+'</td></tr>'}).join('')||'<tr><td colspan="12" class="mu" style="text-align:center;height:50px">No bills</td></tr>';
+    $('foot').innerHTML=rows.length?'<tr><td colspan="8">'+rows.length+' bills</td><td class="n">'+n2(tot)+'</td><td colspan="3"></td></tr>':'';
+  }
+  var t=null; ['fq'].forEach(function(id){ $(id).addEventListener('input',function(){clearTimeout(t);t=setTimeout(load,300)}) });
+  ['fAcct','fCtr','fDate','fPay'].forEach(function(id){ $(id).addEventListener('change',load) });
+  $('rows').onclick=function(e){
+    var v=e.target.closest('[data-v]'), d=e.target.closest('[data-d]');
+    if(v){ var x=rows[+v.getAttribute('data-v')]; try{ cur=S.api('rpos-sale-get&id='+x.id).sale; }catch(err){ toast(err.message,true); return; }
+      $('vTitle').textContent='Bill # '+(cur.bill_label||cur.bill_no); $('vSub').textContent=cur.bill_no+' · '+cur.cashier_name;
+      $('vBody').innerHTML=RetailPrint.preview(RetailPrint.html('bill',RetailPrint.fromDb(cur),{}));
+      $('vDup').hidden=cur.status==='Void'; $('mView').classList.add('show'); }
+    if(d){ dup(rows[+d.getAttribute('data-d')].id); }
+  };
+  function dup(id){ try{ var s=S.api('rpos-reprint',{id:id}).sale; RetailPrint.print(RetailPrint.html('bill',RetailPrint.fromDb(s),{dup:true})); toast('Duplicate printed · copy '+s.reprint_count); load(); }catch(err){ toast(err.message,true); } }
+  $('vDup').onclick=function(){ if(cur) dup(cur.id); };
+  document.addEventListener('click',function(e){if(e.target.closest('[data-close]'))document.querySelectorAll('.modal.show').forEach(function(m){m.classList.remove('show')})});
+  load();
+})();
+</script>
 </body>
 </html>
+
+<!-- build: V231 build 2026-12-13 -->

@@ -542,7 +542,7 @@ final class RetailCatalog
         if (!$t) throw new \RuntimeException("Unknown module $module");
 
         $fields = [
-            'departments' => ['name','code','sort_order'],
+            'departments' => ['name','code','sort_order','tax_type','tax_rate','pct_code'],   /* V231: tax defaults */
             'categories'  => ['name','department_id','sort_order'],
             'brands'      => ['name'],
             'batches'     => ['product_id','batch_no','expiry_date','qty','cost_price','received_on'],
@@ -565,6 +565,22 @@ final class RetailCatalog
                 else $v = null;
             }
             $vals[$f] = $v;
+        }
+        if ($module === 'departments') {
+            RetailCounter::ensureSchema();
+            /* quick "+" add sends only the name: keep the tax defaults of an existing row */
+            if ($id !== '' && !\array_key_exists('tax_type', $d)) {
+                $o = DB::pdo()->prepare("SELECT tax_type, tax_rate, pct_code FROM rtl_departments WHERE id=? AND tenant_id=?");
+                $o->execute([$id, tenant_id()]);
+                if ($row = $o->fetch(PDO::FETCH_ASSOC)) foreach ($row as $k => $v) $vals[$k] = $v;
+            }
+            $tt = \strtoupper(\trim((string)($vals['tax_type'] ?? '')));
+            $vals['tax_type'] = \in_array($tt, ['T','R','E','X'], true) ? $tt : null;
+            $vals['tax_rate'] = ($vals['tax_rate'] === null || $vals['tax_rate'] === '') ? null : \max(0, \min(100, (float)$vals['tax_rate']));
+            if ($vals['tax_type'] === 'E') $vals['tax_rate'] = 0;
+            $pc = \trim((string)($vals['pct_code'] ?? ''));
+            if ($pc !== '' && !\preg_match('/^[0-9.]{4,12}$/', $pc)) throw new \RuntimeException('PCT / HS code: numbers only, e.g. 1507.9000');
+            $vals['pct_code'] = $pc !== '' ? $pc : null;
         }
         $p = DB::pdo(); $tid = tenant_id();
         $c = $p->prepare("SELECT COUNT(*) FROM `$t` WHERE id=? AND tenant_id=?");
@@ -701,4 +717,4 @@ final class RetailCatalog
     }
 }
 
-// build: V209 build 2026-11-25
+// build: V231 build 2026-12-13

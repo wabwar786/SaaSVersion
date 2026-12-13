@@ -4488,6 +4488,16 @@ case 'retail-boot':
      "METRO SUPERSTORE / Islamabad F10 / NTN 1234567-8" chhapta tha. */
   $st=[];try{$st=SettingsService::get();}catch(Throwable $e){}
   $cur=null;try{$cs=\Aio\Services\RetailShift::current();if($cs)$cur=\Aio\Services\RetailShift::shape($cs,\Aio\Services\RetailShift::summary($cs));}catch(Throwable $e){}
+  /* V231 — sale counter: cashier, own account, POS passwords (flags only), logo, FBR */
+  $v231=[];try{
+    $fc=FiscalService::settings();
+    $v231=['is_cashier'=>\Aio\Services\RetailCounter::isCashier(),'is_boss'=>\Aio\Services\RetailCounter::isBoss(),
+           'security'=>\Aio\Services\RetailCounter::security(),'counters_v2'=>\Aio\Services\RetailCounter::list(),
+           'fbr'=>['on'=>!empty($fc['enabled']),'pos_id'=>(string)($fc['pos_id']??''),'pos_fee'=>(!empty($fc['enabled'])&&strcasecmp((string)($fc['pos_fee']??'Off'),'On')===0)],
+           'price_mode'=>\Aio\Services\TaxMode::current(),'denoms'=>\Aio\Services\RetailShift::DENOMS];
+    $lq=DB::pdo()->prepare("SELECT logo_url FROM tenants WHERE id=?");$lq->execute([tenant_id()]);$v231['logo']=(string)($lq->fetchColumn()?:'');
+    if($cur&&!empty($cur['counter_id'])){$dq=DB::pdo()->prepare("SELECT device_key FROM rtl_counters WHERE id=? AND tenant_id=?");$dq->execute([$cur['counter_id'],tenant_id()]);$v231['acct_device']=(string)($dq->fetchColumn()?:'');}
+  }catch(Throwable $e){ error_log('v231 boot: '.$e->getMessage()); }
   ok([
     'business'=>['id'=>$t['id'],'name'=>$t['dn'],'slug'=>$t['slug'],
                  'industry'=>$t['industry_code'],'region'=>$t['region_profile']],
@@ -4505,18 +4515,22 @@ case 'retail-boot':
     'next_bill_no'=>\Aio\Services\RetailPos::peekBillNo(),
     'shift'=>$cur,
     'build'=>trim((string)@file_get_contents(dirname(__DIR__).'/VERSION')),
-  ]);
+  ]+$v231+['receipt_ntn_label'=>'NTN','receipt_strn'=>(string)($st['strn']??'')]);
 
 case 'retail-lookup':
   needLogin(); needRetail();
   $code=(string)($_GET['code']??'');if($code==='')fail('code required');
   $hit=RetailCatalog::findByCode($code);
   if(!$hit)fail('Not found: '.$code,404);
+  /* V231 — the tax the bill will use (item, else department default) */
+  try{ \Aio\Services\RetailCounter::ensureSchema(); $hit['product']['tax_eff']=RetailPos::taxType($hit['product']); }catch(Throwable $e){}
   ok(['hit'=>$hit]);
 
 case 'retail-search':
   needLogin(); needRetail();
-  ok(['rows'=>RetailCatalog::search((string)($_GET['q']??''),(int)($_GET['limit']??12))]);
+  $__rows=RetailCatalog::search((string)($_GET['q']??''),(int)($_GET['limit']??12));
+  foreach($__rows as &$__r){ try{ $__r['tax_eff']=RetailPos::taxType($__r); }catch(Throwable $e){} } unset($__r);
+  ok(['rows'=>$__rows]);
 
 case 'retail-customers':
   needLogin(); needRetail();
@@ -4624,10 +4638,12 @@ case 'rpos-quote':
 case 'rpos-sales':
   needLogin(); needRetail();
   if(!Auth::canModule('rpos')&&!Auth::canModule('sales')&&!Auth::canModule('void'))fail('You do not have access to bills',403);
-  ok(['rows'=>RetailPos::sales((int)($_GET['limit']??100),(string)($_GET['q']??''),(string)($_GET['date']??''))]);
+  ok(['rows'=>RetailPos::sales((int)($_GET['limit']??100),(string)($_GET['q']??''),(string)($_GET['date']??''),
+      ['account'=>(string)($_GET['account']??''),'counter'=>(string)($_GET['counter']??''),'pay'=>(string)($_GET['pay']??'')])]);
 
 case 'rpos-sale-get':
   needLogin(); needRetail();
+  if(!Auth::canModule('rpos')&&!Auth::canModule('sales')&&!Auth::canModule('void'))fail('You do not have access to bills',403);
   $s=RetailPos::sale((string)($_GET['id']??''));if(!$s)fail('Bill not found',404);ok(['sale'=>$s]);
 
 case 'rpos-returnable':
@@ -4650,7 +4666,7 @@ case 'rpos-held':
 
 case 'rpos-hold':
   needLogin(); needRetail(); needRetailModule('rpos'); csrf_json();
-  ok(['id'=>RetailPos::hold(body())]);
+  try{ ok(['id'=>RetailPos::hold(body())]); }catch(Throwable $e){ fail(retailMsg($e)); }
 
 /* V193 — recall: held bill ek hi counter ko milta hai (atomic). */
 case 'rpos-hold-claim':
@@ -4685,20 +4701,96 @@ case 'rshift-current':
 case 'rshift-open':
   needLogin(); needRetail(); needRetailModule('shift'); csrf_json();
   $d=body();
-  try{ $cs=\Aio\Services\RetailShift::open((string)($d['counter']??''),(float)($d['opening_cash']??0));
+  try{ $cs=\Aio\Services\RetailShift::open((string)($d['counter_id']??''),(float)($d['opening_cash']??0),
+                                            (string)($d['device_key']??''),(string)($d['device_label']??''));
        ok(['shift'=>\Aio\Services\RetailShift::shape($cs,\Aio\Services\RetailShift::summary($cs))]); }
   catch(Throwable $e){ fail(retailMsg($e)); }
 
 case 'rshift-close':
   needLogin(); needRetail(); needRetailModule('shift'); csrf_json();
   $d=body();
-  try{ ok(['shift'=>\Aio\Services\RetailShift::close((string)($d['id']??''),(float)($d['counted']??0),(string)($d['note']??''))]); }
+  try{ ok(['shift'=>\Aio\Services\RetailShift::close((string)($d['id']??''),(float)($d['counted']??0),(string)($d['note']??''),
+                                                    is_array($d['denoms']??null)?$d['denoms']:[])]); }
   catch(Throwable $e){ fail(retailMsg($e)); }
 
 case 'rshift-list':
   needLogin(); needRetail();
   if(!Auth::canModule('shift')&&!Auth::canModule('closing'))fail('You do not have access to shifts',403);
-  ok(['shifts'=>\Aio\Services\RetailShift::listOf((int)($_GET['limit']??200))]);
+  ok(['shifts'=>\Aio\Services\RetailShift::listOf((int)($_GET['limit']??200),['status'=>(string)($_GET['status']??''),'date'=>(string)($_GET['date']??'')])]);
+
+/* ============================================================
+   V231 — SALE COUNTER: counters (fixed to a PC), POS passwords,
+   void / return log, retail FBR, logo. Retail only.
+   ============================================================ */
+case 'rshift-get':
+  needLogin(); needRetail();
+  if(!Auth::canModule('shift')&&!Auth::canModule('closing'))fail('You do not have access to shifts',403);
+  $cs=\Aio\Services\RetailShift::byId((string)($_GET['id']??''));
+  if(!$cs)fail('Account not found',404);
+  if((string)$cs['cashier_user_id']!==(string)(Auth::user()['id']??'')&&!\Aio\Services\RetailCounter::isBoss())fail('Not your account',403);
+  ok(['shift'=>\Aio\Services\RetailShift::shape($cs,\Aio\Services\RetailShift::summary($cs))]);
+
+case 'rcounter-list':
+  needLogin(); needRetail();
+  ok(['rows'=>\Aio\Services\RetailCounter::list(),'is_boss'=>\Aio\Services\RetailCounter::isBoss()]);
+
+case 'rcounter-save':
+  needLogin(); needRetail(); needRetailModule('counters'); csrf_json();
+  try{ ok(\Aio\Services\RetailCounter::save(body())+['rows'=>\Aio\Services\RetailCounter::list()]); }catch(Throwable $e){ fail(retailMsg($e)); }
+
+case 'rcounter-unbind':
+  needLogin(); needRetail(); needRetailModule('counters'); csrf_json();
+  try{ \Aio\Services\RetailCounter::unbind((string)(body()['id']??'')); ok(['rows'=>\Aio\Services\RetailCounter::list()]); }catch(Throwable $e){ fail(retailMsg($e)); }
+
+case 'rsec-get':
+  needLogin(); needRetail();
+  ok(['security'=>\Aio\Services\RetailCounter::security(),'can_edit'=>\Aio\Services\RetailCounter::isBoss()]);
+
+case 'rsec-save':
+  needLogin(); needRetail(); csrf_json();
+  try{ ok(['security'=>\Aio\Services\RetailCounter::saveSecurity(body())]); }catch(Throwable $e){ fail(retailMsg($e)); }
+
+case 'rpos-pin':
+  needLogin(); needRetail(); needRetailModule('rpos'); csrf_json();
+  $d=body();
+  try{ ok(\Aio\Services\RetailCounter::checkPin((string)($d['action']??''),(string)($d['pin']??''),
+        ['item'=>(string)($d['item']??''),'amount'=>$d['amount']??null])); }catch(Throwable $e){ fail(retailMsg($e)); }
+
+case 'rpos-voids':
+  needLogin(); needRetail();
+  if(!Auth::canModule('void')&&!Auth::canModule('rpos')&&!Auth::canModule('sales'))fail('You do not have access',403);
+  \Aio\Services\RetailCounter::ensureSchema();
+  $w="i.tenant_id=? AND s.site_id=? AND i.line_kind IN ('VOID','RETURN') AND s.deleted_at IS NULL";$a2=[tenant_id(),site_id()];
+  if(!\Aio\Services\RetailCounter::isBoss()){$w.=" AND s.cashier_user_id=?";$a2[]=(string)(Auth::user()['id']??'');}
+  $k=strtoupper((string)($_GET['kind']??''));if(in_array($k,['VOID','RETURN'],true)){$w.=" AND i.line_kind=?";$a2[]=$k;}
+  $df=(string)($_GET['from']??'');$dt=(string)($_GET['to']??'');
+  if(preg_match('/^\d{4}-\d{2}-\d{2}$/',$df)){$w.=" AND s.sold_at>=?";$a2[]=$df.' 00:00:00';}
+  if(preg_match('/^\d{4}-\d{2}-\d{2}$/',$dt)){$w.=" AND s.sold_at<?+INTERVAL 1 DAY";$a2[]=$dt.' 00:00:00';}
+  if(($ac=(string)($_GET['account']??''))!==''){$w.=" AND s.account_no=?";$a2[]=$ac;}
+  $q=DB::pdo()->prepare("SELECT i.line_kind kind,i.product_name,i.item_code,i.qty,i.unit_price,i.line_total,i.ref_bill_no,i.approved_by,
+                                s.bill_no,s.bill_seq,s.account_no,s.counter_name,s.cashier_name,s.sold_at,s.id sale_id,s.status
+                           FROM rtl_sale_items i JOIN rtl_sales s ON s.id=i.sale_id AND s.tenant_id=i.tenant_id
+                          WHERE $w ORDER BY s.sold_at DESC LIMIT 1000");
+  $q->execute($a2);ok(['rows'=>$q->fetchAll()]);
+
+case 'rfiscal-pending':
+  needLogin(); needRetail();
+  ok(['pending'=>\Aio\Services\RetailFiscal::pending(),'enabled'=>\Aio\Services\RetailFiscal::enabled(),'available_here'=>FiscalService::availableHere()]);
+
+case 'rfiscal-retry':
+  needLogin(); needRetail(); csrf_json();
+  if(!\Aio\Services\RetailCounter::isBoss())fail('Owner or manager only',403);
+  FiscalService::breakerReset();
+  ok(\Aio\Services\RetailFiscal::retryPending(50));
+
+case 'rsettings-logo':
+  needLogin(); needRetail(); csrf_json();
+  if(!\Aio\Services\RetailCounter::isBoss())fail('Owner or manager only',403);
+  $logo=(string)(body()['logo']??'');
+  if($logo!==''&&!preg_match('#^data:image/(png|jpe?g|gif|webp);base64,#i',$logo))fail('Choose a PNG or JPG picture');
+  if(strlen($logo)>700000)fail('The logo is too large — use a picture under 500 KB');
+  DB::pdo()->prepare("UPDATE tenants SET logo_url=?,updated_at=NOW(6) WHERE id=?")->execute([$logo!==''?$logo:null,tenant_id()]);
+  Audit::log('SETTINGS_CHANGE','logo');ok(['logo'=>$logo]);
 
 /* ============================================================
    V154 — RETAIL KE DOCUMENTS: GRN, PRET, RET, CNT, PO, WST.
@@ -5094,4 +5186,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V230 build 2026-12-13
+// build: V231 build 2026-12-13

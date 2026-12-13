@@ -1,0 +1,369 @@
+<?php
+namespace Aio\Services;
+
+use Aio\Auth;
+use Aio\DB;
+use PDO;
+
+/**
+ * RetailCounter — V231. Sale Counter rules (RETAIL ONLY).
+ *
+ *  1. Counters have a short CODE (C1, C2 …) that goes into the account
+ *     and bill numbers, and are FIXED to one PC (device key) on first use.
+ *  2. Only a user with the CASHIER role opens an account (shift). One
+ *     open account per cashier, one open account per counter.
+ *  3. POS passwords (PINs) for Discount / Void / Return, set by the owner
+ *     or a manager. A PIN check gives a one-time approval id that the bill
+ *     must carry — the server checks it, so the screen cannot skip it.
+ *
+ * Nothing here is used by the restaurant. All tables touched are rtl_*
+ * or cashier_shifts rows written by RetailShift.
+ */
+final class RetailCounter
+{
+    public const ACTIONS = ['disc' => 'Discount', 'void' => 'Void item', 'ret' => 'Return item'];
+    private const GROUP = 'rpos_sec';
+    private const LOCK_TRIES = 3;
+    private const LOCK_SECONDS = 60;
+
+    private static bool $ready = false;
+
+    /* ============================ schema ============================ */
+
+    /**
+     * Columns / tables for V231. Runs once per PHP process; after a
+     * successful run a marker file stops even the information_schema
+     * check (bills must stay fast on a 9-lakh-bill database).
+     */
+    public static function ensureSchema(): void
+    {
+        if (self::$ready) return;
+        $mark = \dirname(__DIR__, 2) . '/storage/tmp/rtl_v231_schema.ok';
+        $p = DB::pdo();
+        if (@\is_file($mark)) {
+            /* The marker is per computer; a fresh database (restore) still
+               needs the columns, so check ONE column cheaply. */
+            try { $p->query("SELECT account_no FROM cashier_shifts LIMIT 0"); self::$ready = true; return; }
+            catch (\Throwable $e) { @\unlink($mark); }
+        }
+        $cols = [];
+        foreach ($p->query("SELECT table_name t, column_name c FROM information_schema.columns
+                             WHERE table_schema=DATABASE() AND table_name IN
+                             ('rtl_counters','cashier_shifts','rtl_sales','rtl_sale_items','rtl_products',
+                              'rtl_departments','rtl_customer_ledger','rtl_held_bills')")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $cols[\strtolower($r['t']) . '.' . \strtolower($r['c'])] = true;
+        }
+        $add = [
+            'rtl_counters'   => ['code' => 'VARCHAR(10) NULL', 'device_key' => 'VARCHAR(64) NULL',
+                                 'device_bound_at' => 'DATETIME(6) NULL', 'device_label' => 'VARCHAR(120) NULL'],
+            'cashier_shifts' => ['account_no' => 'VARCHAR(40) NULL', 'counter_id' => 'CHAR(36) NULL',
+                                 'bill_seq' => 'INT NOT NULL DEFAULT 0', 'closed_by_manager' => 'TINYINT NOT NULL DEFAULT 0',
+                                 'closed_by_name' => 'VARCHAR(160) NULL', 'denom_json' => 'TEXT NULL'],
+            'rtl_sales'      => ['shift_id' => 'CHAR(36) NULL', 'account_no' => 'VARCHAR(40) NULL', 'bill_seq' => 'INT NULL',
+                                 'sale_total' => 'DECIMAL(14,4) NOT NULL DEFAULT 0', 'return_total' => 'DECIMAL(14,4) NOT NULL DEFAULT 0',
+                                 'void_count' => 'INT NOT NULL DEFAULT 0', 'void_total' => 'DECIMAL(14,4) NOT NULL DEFAULT 0',
+                                 'pos_fee' => 'DECIMAL(10,2) NOT NULL DEFAULT 0',
+                                 'fbr_status' => 'VARCHAR(10) NULL', 'fbr_invoice_no' => 'VARCHAR(80) NULL',
+                                 'fbr_credit_no' => 'VARCHAR(80) NULL', 'fbr_msg' => 'VARCHAR(300) NULL',
+                                 'fbr_tries' => 'INT NOT NULL DEFAULT 0'],
+            'rtl_sale_items' => ['line_kind' => "VARCHAR(8) NOT NULL DEFAULT 'SALE'", 'ref_item_id' => 'CHAR(36) NULL',
+                                 'ref_sale_id' => 'CHAR(36) NULL', 'ref_bill_no' => 'VARCHAR(60) NULL',
+                                 'tax_type' => 'CHAR(1) NULL', 'tax_amount' => 'DECIMAL(14,4) NOT NULL DEFAULT 0',
+                                 'mrp' => 'DECIMAL(14,4) NULL', 'pct_code' => 'VARCHAR(20) NULL',
+                                 'item_code' => 'VARCHAR(60) NULL', 'approved_by' => 'VARCHAR(160) NULL'],
+            'rtl_products'   => ['tax_type' => 'CHAR(1) NULL', 'mrp' => 'DECIMAL(14,4) NULL', 'pct_code' => 'VARCHAR(20) NULL'],
+            'rtl_departments'=> ['tax_type' => 'CHAR(1) NULL', 'tax_rate' => 'DECIMAL(6,3) NULL', 'pct_code' => 'VARCHAR(20) NULL'],
+            'rtl_customer_ledger' => ['shift_id' => 'CHAR(36) NULL'],
+            'rtl_held_bills' => ['shift_id' => 'CHAR(36) NULL'],
+        ];
+        foreach ($add as $t => $list) {
+            $parts = [];
+            foreach ($list as $c => $def) if (empty($cols[$t . '.' . $c])) $parts[] = "ADD COLUMN `$c` $def";
+            if ($parts) { try { $p->exec("ALTER TABLE `$t` " . \implode(', ', $parts)); } catch (\Throwable $e) { error_log('v231 schema '.$t.': '.$e->getMessage()); } }
+        }
+        $idx = [
+            ['cashier_shifts', 'uq_shift_acct', 'UNIQUE KEY uq_shift_acct (site_id, account_no)'],
+            ['cashier_shifts', 'ix_shift_counter', 'KEY ix_shift_counter (counter_id, status)'],
+            ['rtl_sales', 'ix_rs_shift', 'KEY ix_rs_shift (shift_id, bill_seq)'],
+            ['rtl_sale_items', 'ix_rsi_prod', 'KEY ix_rsi_prod (tenant_id, product_id, created_at)'],
+            ['rtl_sale_items', 'ix_rsi_ref', 'KEY ix_rsi_ref (ref_item_id)'],
+            ['rtl_customer_ledger', 'ix_rcl_shift', 'KEY ix_rcl_shift (shift_id)'],
+            ['rtl_sales', 'ix_rs_fbr', 'KEY ix_rs_fbr (tenant_id, fbr_status)'],
+        ];
+        $ddl = "CREATE TABLE IF NOT EXISTS rtl_pin_log(
+            id CHAR(36) PRIMARY KEY, tenant_id CHAR(36) NOT NULL, site_id CHAR(36) NULL,
+            action VARCHAR(8) NOT NULL, ok TINYINT NOT NULL DEFAULT 0,
+            user_id CHAR(36) NULL, user_name VARCHAR(160) NULL, shift_id CHAR(36) NULL, account_no VARCHAR(40) NULL,
+            counter_name VARCHAR(80) NULL, approver VARCHAR(160) NULL, item_name VARCHAR(200) NULL, amount DECIMAL(14,2) NULL,
+            sale_id CHAR(36) NULL, bill_no VARCHAR(60) NULL, used_at DATETIME(6) NULL,
+            created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+            updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+            deleted_at DATETIME(6) NULL, row_version BIGINT NOT NULL DEFAULT 1, origin_node_id CHAR(36) NULL,
+            KEY ix_pin_user (tenant_id, user_id, action, created_at), KEY ix_pin_sale (sale_id))";
+        try { $p->exec($ddl); } catch (\Throwable $e) {}
+        /* Counter codes for counters made before V231: C1, C2 … by name order. */
+        try {
+            $q = $p->query("SELECT id, tenant_id FROM rtl_counters WHERE (code IS NULL OR code='') AND deleted_at IS NULL ORDER BY tenant_id, created_at, name");
+            $n = [];
+            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $t = $r['tenant_id'];
+                if (!isset($n[$t])) {
+                    $m = $p->prepare("SELECT code FROM rtl_counters WHERE tenant_id=? AND code REGEXP '^C[0-9]+$'");
+                    $m->execute([$t]); $mx = 0;
+                    foreach ($m->fetchAll(PDO::FETCH_COLUMN) as $c) $mx = \max($mx, (int)\substr($c, 1));
+                    $n[$t] = $mx;
+                }
+                $n[$t]++;
+                $p->prepare("UPDATE rtl_counters SET code=? WHERE id=?")->execute(['C' . $n[$t], $r['id']]);
+            }
+        } catch (\Throwable $e) {}
+        /* Indexes on a big shop database (lakhs of bill lines) take a while.
+           Only ONE process builds them (named lock); the others carry on —
+           bills work without the index, just a little slower until it is ready. */
+        $gotLock = (int)$p->query("SELECT GET_LOCK('rtl_v231_idx', 0)")->fetchColumn() === 1;
+        if (!$gotLock) { self::$ready = true; return; }
+        $have = [];
+        foreach ($p->query("SELECT table_name t, index_name i FROM information_schema.statistics
+                             WHERE table_schema=DATABASE() AND table_name IN ('cashier_shifts','rtl_sales','rtl_sale_items','rtl_customer_ledger')")
+                   ->fetchAll(PDO::FETCH_ASSOC) as $r) $have[\strtolower($r['t'] . '.' . $r['i'])] = true;
+        foreach ($idx as [$t, $name, $def]) {
+            if (!empty($have[\strtolower("$t.$name")])) continue;
+            try { $p->exec("ALTER TABLE `$t` ADD $def"); } catch (\Throwable $e) { error_log('v231 index '.$name.': '.$e->getMessage()); }
+        }
+        try { $p->query("SELECT RELEASE_LOCK('rtl_v231_idx')"); } catch (\Throwable $e) {}
+        self::$ready = true;
+        @\mkdir(\dirname($mark), 0775, true);
+        @\file_put_contents($mark, \date('c'));
+    }
+
+    /* ============================ roles ============================ */
+
+    /** A user with the Cashier role. Only cashiers open accounts and sell. */
+    public static function isCashier(?string $userId = null): bool
+    {
+        $uid = $userId ?? (string)((Auth::user() ?: [])['id'] ?? '');
+        if ($uid === '') return false;
+        try {
+            $q = DB::pdo()->prepare("SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+                                      WHERE ur.user_id=? AND r.name LIKE '%Cashier%' AND r.deleted_at IS NULL");
+            $q->execute([$uid]);
+            return (int)$q->fetchColumn() > 0;
+        } catch (\Throwable $e) { return false; }
+    }
+
+    public static function isBoss(): bool { return Auth::isManager() || Auth::isAdmin(); }
+
+    /* ============================ counters ============================ */
+
+    /** Counters with their open account (if any). */
+    public static function list(): array
+    {
+        self::ensureSchema();
+        $q = DB::pdo()->prepare(
+            "SELECT c.id, c.code, c.name, c.device_name, c.printer, c.drawer, c.status, c.device_key IS NOT NULL AND c.device_key<>'' bound,
+                    c.device_label, c.device_bound_at,
+                    s.id shift_id, s.account_no, s.opened_at, u.full_name cashier
+               FROM rtl_counters c
+               LEFT JOIN cashier_shifts s ON s.counter_id=c.id AND s.status='OPEN' AND s.deleted_at IS NULL
+               LEFT JOIN users u ON u.id=s.cashier_user_id
+              WHERE c.tenant_id=? AND (c.site_id=? OR c.site_id IS NULL) AND c.deleted_at IS NULL
+              ORDER BY CAST(SUBSTRING(c.code,2) AS UNSIGNED), c.name");
+        $q->execute([tenant_id(), site_id()]);
+        $out = [];
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $r['bound'] = (bool)$r['bound'];
+            $r['active'] = \strcasecmp((string)$r['status'], 'Inactive') !== 0;
+            $r['state'] = !$r['active'] ? 'Inactive' : ($r['shift_id'] ? 'Selling' : 'Free');
+            $out[] = $r;
+        }
+        return $out;
+    }
+
+    public static function get(string $id, ?PDO $p = null, bool $lock = false): ?array
+    {
+        $p = $p ?: DB::pdo();
+        $q = $p->prepare("SELECT * FROM rtl_counters WHERE id=? AND tenant_id=? AND deleted_at IS NULL" . ($lock ? " FOR UPDATE" : ""));
+        $q->execute([$id, tenant_id()]);
+        return $q->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    public static function save(array $d): array
+    {
+        self::ensureSchema();
+        if (!self::isBoss()) throw new \RuntimeException('Only the owner or a manager can change counters');
+        $id = (string)($d['id'] ?? '');
+        $name = \trim((string)($d['name'] ?? ''));
+        $code = \strtoupper(\trim((string)($d['code'] ?? '')));
+        if ($name === '') throw new \RuntimeException('Counter name is required');
+        if (!\preg_match('/^[A-Z][A-Z0-9]{0,5}$/', $code)) throw new \RuntimeException('Code: 1–6 letters/numbers starting with a letter, e.g. C1');
+        $p = DB::pdo();
+        $dq = $p->prepare("SELECT id FROM rtl_counters WHERE tenant_id=? AND code=? AND deleted_at IS NULL AND id<>?");
+        $dq->execute([tenant_id(), $code, $id]);
+        if ($dq->fetchColumn()) throw new \RuntimeException('Code ' . $code . ' is already used by another counter');
+        $status = \strcasecmp((string)($d['status'] ?? 'Active'), 'Inactive') === 0 ? 'Inactive' : 'Active';
+        $vals = [$name, $code, \trim((string)($d['device_name'] ?? '')) ?: null, \trim((string)($d['printer'] ?? '')) ?: null,
+                 ((string)($d['drawer'] ?? 'Attached')) === 'None' ? 'None' : 'Attached', $status];
+        if ($id !== '') {
+            $cur = self::get($id);
+            if (!$cur) throw new \RuntimeException('Counter not found');
+            if ($status === 'Inactive' && self::openOn($id)) throw new \RuntimeException('This counter has an open account. Close it first.');
+            if ($cur['code'] !== $code && self::openOn($id)) throw new \RuntimeException('The code cannot change while an account is open on this counter');
+            $p->prepare("UPDATE rtl_counters SET name=?, code=?, device_name=?, printer=?, drawer=?, status=?, row_version=row_version+1 WHERE id=? AND tenant_id=?")
+              ->execute(\array_merge($vals, [$id, tenant_id()]));
+        } else {
+            $id = \uuid();
+            $p->prepare("INSERT INTO rtl_counters(id,tenant_id,site_id,name,code,device_name,printer,drawer,status) VALUES(?,?,?,?,?,?,?,?,?)")
+              ->execute(\array_merge([$id, tenant_id(), site_id()], $vals));
+        }
+        try { Audit::log('SAVE', 'counters', ['record_id' => $id, 'label' => $code . ' ' . $name]); } catch (\Throwable $e) {}
+        return ['id' => $id];
+    }
+
+    /** Free a counter from its PC (new PC, browser data cleared …). */
+    public static function unbind(string $id): void
+    {
+        self::ensureSchema();
+        if (!self::isBoss()) throw new \RuntimeException('Only the owner or a manager can free a counter');
+        if (self::openOn($id)) throw new \RuntimeException('This counter has an open account. Close it first.');
+        DB::pdo()->prepare("UPDATE rtl_counters SET device_key=NULL, device_label=NULL, device_bound_at=NULL, row_version=row_version+1 WHERE id=? AND tenant_id=?")
+           ->execute([$id, tenant_id()]);
+        try { Audit::log('UNBIND', 'counters', ['record_id' => $id]); } catch (\Throwable $e) {}
+    }
+
+    public static function openOn(string $counterId, ?PDO $p = null): ?array
+    {
+        $p = $p ?: DB::pdo();
+        $q = $p->prepare("SELECT * FROM cashier_shifts WHERE counter_id=? AND tenant_id=? AND status='OPEN' AND deleted_at IS NULL LIMIT 1");
+        $q->execute([$counterId, tenant_id()]);
+        return $q->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    /* ============================ POS security (PINs) ============================ */
+
+    private static function setting(string $k, $def = '')
+    {
+        $q = DB::pdo()->prepare("SELECT value_json FROM site_settings WHERE tenant_id=? AND site_id=? AND setting_group=? AND setting_key=? LIMIT 1");
+        $q->execute([tenant_id(), site_id(), self::GROUP, $k]);
+        $v = $q->fetchColumn();
+        if ($v === false) return $def;
+        $j = \json_decode((string)$v, true);
+        return $j === null ? $def : $j;
+    }
+
+    private static function put(string $k, $v): void
+    {
+        $p = DB::pdo();
+        $q = $p->prepare("SELECT id FROM site_settings WHERE tenant_id=? AND site_id=? AND setting_group=? AND setting_key=? LIMIT 1");
+        $q->execute([tenant_id(), site_id(), self::GROUP, $k]);
+        $id = $q->fetchColumn();
+        $j = \json_encode($v);
+        if ($id) $p->prepare("UPDATE site_settings SET value_json=?, updated_at=NOW(6) WHERE id=?")->execute([$j, $id]);
+        else $p->prepare("INSERT INTO site_settings(id,tenant_id,site_id,setting_group,setting_key,value_json) VALUES(?,?,?,?,?,?)")
+               ->execute([\uuid(), tenant_id(), site_id(), self::GROUP, $k, $j]);
+    }
+
+    /** What the POS needs to know (never the PIN or its hash). */
+    public static function security(): array
+    {
+        self::ensureSchema();
+        $out = [];
+        foreach (self::ACTIONS as $a => $lab) {
+            $hash = (string)self::setting($a . '_hash', '');
+            $out[$a] = ['label' => $lab, 'on' => (bool)self::setting($a . '_on', false) && $hash !== '', 'set' => $hash !== ''];
+        }
+        $out['disc']['free_pct'] = (float)self::setting('disc_free_pct', 0);
+        $out['cancel_held_on'] = (bool)self::setting('cancel_held_on', false);
+        return $out;
+    }
+
+    public static function saveSecurity(array $d): array
+    {
+        self::ensureSchema();
+        if (!self::isBoss()) throw new \RuntimeException('Only the owner or a manager can change POS passwords');
+        foreach (self::ACTIONS as $a => $lab) {
+            if (!isset($d[$a]) || !\is_array($d[$a])) continue;
+            $x = $d[$a];
+            $pin = \trim((string)($x['pin'] ?? ''));
+            if ($pin !== '') {
+                if (!\preg_match('/^\d{4,8}$/', $pin)) throw new \RuntimeException($lab . ': the password must be 4 to 8 digits');
+                self::put($a . '_hash', \password_hash($pin, PASSWORD_DEFAULT));
+                /* The PIN belongs to whoever set it — that name prints as "approved by". */
+                self::put($a . '_by', (string)((Auth::user() ?: [])['full_name'] ?? 'Manager'));
+            }
+            $on = !empty($x['on']);
+            if ($on && (string)self::setting($a . '_hash', '') === '') throw new \RuntimeException($lab . ': set a password first');
+            self::put($a . '_on', $on);
+        }
+        if (\array_key_exists('disc_free_pct', $d)) self::put('disc_free_pct', \max(0, \min(100, (float)$d['disc_free_pct'])));
+        if (\array_key_exists('cancel_held_on', $d)) self::put('cancel_held_on', !empty($d['cancel_held_on']));
+        try { Audit::log('SETTINGS_CHANGE', 'rpos_security', ['label' => 'POS passwords']); } catch (\Throwable $e) {}
+        return self::security();
+    }
+
+    /**
+     * Check a PIN at the counter. Right PIN -> one-time approval id
+     * (the bill must carry it). 3 wrong tries lock that action for this
+     * cashier for 1 minute. Every try is written to rtl_pin_log.
+     */
+    public static function checkPin(string $action, string $pin, array $ctx = []): array
+    {
+        self::ensureSchema();
+        if (!isset(self::ACTIONS[$action])) throw new \RuntimeException('Unknown action');
+        $u = Auth::user() ?: [];
+        $uid = (string)($u['id'] ?? '');
+        $p = DB::pdo();
+        $q = $p->prepare("SELECT COUNT(*) FROM rtl_pin_log WHERE tenant_id=? AND user_id=? AND action=? AND ok=0
+                            AND created_at > NOW(6) - INTERVAL " . self::LOCK_SECONDS . " SECOND");
+        $q->execute([tenant_id(), $uid, $action]);
+        if ((int)$q->fetchColumn() >= self::LOCK_TRIES) {
+            throw new \RuntimeException('Too many wrong passwords. ' . self::ACTIONS[$action] . ' is locked for 1 minute.');
+        }
+        $hash = (string)self::setting($action . '_hash', '');
+        $ok = $hash !== '' && \password_verify($pin, $hash);
+        $shift = RetailShift::current();
+        $id = \uuid();
+        $approver = \trim((string)self::setting($action . '_by', '')) ?: 'Manager';
+        $p->prepare("INSERT INTO rtl_pin_log(id,tenant_id,site_id,action,ok,user_id,user_name,shift_id,account_no,counter_name,approver,item_name,amount)
+                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+          ->execute([$id, tenant_id(), site_id(), $action, $ok ? 1 : 0, $uid, (string)($u['full_name'] ?? ''),
+                     $shift['id'] ?? null, $shift['account_no'] ?? null, $shift['counter_name'] ?? null,
+                     \substr($approver, 0, 160), \substr((string)($ctx['item'] ?? ''), 0, 200),
+                     isset($ctx['amount']) ? (float)$ctx['amount'] : null]);
+        if (!$ok) {
+            $q->execute([tenant_id(), $uid, $action]);
+            $left = self::LOCK_TRIES - (int)$q->fetchColumn();
+            throw new \RuntimeException('Wrong password.' . ($left > 0 ? ' ' . $left . ' tries left.' : ' Locked for 1 minute.'));
+        }
+        return ['approval' => $id, 'approver' => $approver];
+    }
+
+    /**
+     * Inside saveSale(): every approval the bill uses must be a right PIN of
+     * THIS cashier, for THIS action, not used before. Marks them used.
+     * @return string approver name (for the bill line)
+     */
+    public static function useApproval(PDO $p, string $approvalId, string $action, string $saleId, string $billNo): string
+    {
+        $q = $p->prepare("SELECT * FROM rtl_pin_log WHERE id=? AND tenant_id=? FOR UPDATE");
+        $q->execute([$approvalId, tenant_id()]);
+        $r = $q->fetch(PDO::FETCH_ASSOC);
+        $uid = (string)((Auth::user() ?: [])['id'] ?? '');
+        if (!$r || !(int)$r['ok'] || $r['action'] !== $action || (string)$r['user_id'] !== $uid) {
+            throw new \RuntimeException(self::ACTIONS[$action] . ' needs the manager password');
+        }
+        if ($r['used_at'] !== null && (string)$r['sale_id'] !== $saleId) {
+            throw new \RuntimeException(self::ACTIONS[$action] . ': this approval was already used. Enter the password again.');
+        }
+        $p->prepare("UPDATE rtl_pin_log SET used_at=COALESCE(used_at,NOW(6)), sale_id=?, bill_no=? WHERE id=?")
+          ->execute([$saleId, $billNo, $approvalId]);
+        return (string)$r['approver'];
+    }
+
+    public static function needs(string $action): bool
+    {
+        $s = self::security();
+        return !empty($s[$action]['on']);
+    }
+}
+
+// build: V231 build 2026-12-13

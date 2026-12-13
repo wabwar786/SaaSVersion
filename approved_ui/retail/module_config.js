@@ -124,7 +124,14 @@
       fields: [
         { key: 'name', label: 'Department name', type: 'text', required: true, full: true, placeholder: 'Grocery' },
         { key: 'code', label: 'Short code', type: 'text', placeholder: 'GRO' },
-        { key: 'sort_order', label: 'Sort order', type: 'number', default: 99 }
+        { key: 'sort_order', label: 'Sort order', type: 'number', default: 99 },
+        /* V231 — tax default for the items of this department (an item can still have its own) */
+        { key: 'tax_type', label: 'Tax type (default for items)', type: 'select', options: [
+            { value: '', label: '— not set —' }, { value: 'T', label: 'T · Standard (tax in the price)' },
+            { value: 'R', label: 'R · 3rd Schedule (tax on printed price / MRP)' },
+            { value: 'E', label: 'E · Exempt / 0%' }, { value: 'X', label: 'X · Other rate' }] },
+        { key: 'tax_rate', label: 'Tax rate %', type: 'number', placeholder: '18' },
+        { key: 'pct_code', label: 'PCT / HS code', type: 'text', placeholder: '1507.9000' }
       ]
     },
 
@@ -730,4 +737,4 @@
   };
 })();
 
-// build: V192 build 2026-11-13
+// build: V231 build 2026-12-13

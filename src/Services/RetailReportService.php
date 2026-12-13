@@ -101,8 +101,9 @@ final class RetailReportService
     /** Har sale report ki bunyadi shart — branch + date + void nahi. */
     private static function billWhere(string $a = 's'): string
     {
+        RetailCounter::ensureSchema();   /* V231: line_kind column */
         return "$a.tenant_id = ? AND $a.site_id = ? AND $a.deleted_at IS NULL
-                AND $a.status <> 'Refunded'
+                AND $a.status NOT IN ('Refunded','Void')
                 AND DATE($a.sold_at) BETWEEN ? AND ?";
     }
     private static function billArgs(string $f, string $t): array
@@ -195,7 +196,7 @@ final class RetailReportService
     {
         $rows = self::q(
             "SELECT i.product_name item,
-                    SUM(i.qty) qty, SUM(i.line_total) amount,
+                    SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)) qty, SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END)) amount,
                     COUNT(DISTINCT s.id) bills,
                     ROUND(AVG(i.unit_price),2) avg_rate
                FROM rtl_sale_items i
@@ -215,7 +216,7 @@ final class RetailReportService
     {
         $rows = self::q(
             "SELECT COALESCE(d.name,'(no department)') department,
-                    SUM(i.qty) qty, SUM(i.line_total) amount, COUNT(DISTINCT s.id) bills
+                    SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)) qty, SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END)) amount, COUNT(DISTINCT s.id) bills
                FROM rtl_sale_items i
                JOIN rtl_sales s ON s.id = i.sale_id
                LEFT JOIN rtl_products p ON p.id = i.product_id
@@ -234,7 +235,7 @@ final class RetailReportService
     {
         $rows = self::q(
             "SELECT COALESCE(b.name,'(no brand)') brand,
-                    SUM(i.qty) qty, SUM(i.line_total) amount
+                    SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)) qty, SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END)) amount
                FROM rtl_sale_items i
                JOIN rtl_sales s ON s.id = i.sale_id
                LEFT JOIN rtl_products p ON p.id = i.product_id
@@ -476,9 +477,11 @@ final class RetailReportService
 
     private static function r_fbr_reconcile(string $f, string $t): array
     {
+        /* V231 — the POS now sends retail bills to FBR: invoice / credit note no. per bill */
         $rows = self::q(
             "SELECT DATE(s.sold_at) d, s.bill_no, s.total, s.tax_amount tax,
-                    CASE WHEN s.status='Credit' THEN 'Credit sale' ELSE s.status END status
+                    CASE WHEN s.status='Credit' THEN 'Credit sale' ELSE s.status END status,
+                    COALESCE(s.fbr_status,'NOT SENT') fbr, COALESCE(s.fbr_invoice_no,'') fbr_no, COALESCE(s.fbr_credit_no,'') fbr_credit
                FROM rtl_sales s
               WHERE " . self::billWhere() . "
               ORDER BY s.sold_at DESC",
@@ -486,10 +489,10 @@ final class RetailReportService
 
         return self::shape('FBR reconciliation',
             [['k'=>'d','l'=>'Date'],['k'=>'bill_no','l'=>'POS bill'],
-             ['k'=>'status','l'=>'Status'],['k'=>'tax','l'=>'Tax','n'=>1],
-             ['k'=>'total','l'=>'Total','n'=>1]],
+             ['k'=>'status','l'=>'Status'],['k'=>'fbr','l'=>'FBR'],['k'=>'fbr_no','l'=>'FBR invoice no.'],['k'=>'fbr_credit','l'=>'Credit note no.'],
+             ['k'=>'tax','l'=>'Tax','n'=>1],['k'=>'total','l'=>'Total','n'=>1]],
             $rows, self::sum($rows, ['tax','total']),
-            'FBR fields for retail bills are still being added to the POS — for now this report shows the POS own record.');
+            'PENDING / FAILED bills are sent again automatically; Tax / Digital Invoice has a Retry button.');
     }
 
     /* ==================== INVENTORY ==================== */
@@ -620,7 +623,7 @@ final class RetailReportService
                FROM rtl_products p
                LEFT JOIN rtl_departments d ON d.id = p.department_id
                LEFT JOIN (
-                    SELECT i.product_id, SUM(i.qty) sold_qty
+                    SELECT i.product_id, SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)) sold_qty
                       FROM rtl_sale_items i
                       JOIN rtl_sales s ON s.id = i.sale_id
                      WHERE " . self::billWhere() . "
@@ -687,8 +690,8 @@ final class RetailReportService
     {
         $rows = self::q(
             "SELECT p.name item, COALESCE(d.name,'-') department,
-                    COALESCE(SUM(i.qty),0) sold_qty,
-                    COALESCE(SUM(i.line_total),0) amount,
+                    COALESCE(SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)),0) sold_qty,
+                    COALESCE(SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END)),0) amount,
                     p.stock_qty on_hand
                FROM rtl_products p
                LEFT JOIN rtl_departments d ON d.id = p.department_id
@@ -710,11 +713,11 @@ final class RetailReportService
     {
         $rows = self::q(
             "SELECT i.product_name item,
-                    SUM(i.qty) qty, SUM(i.line_total) sale,
-                    ROUND(SUM(i.qty * COALESCE(p.cost_price,0)),2) cost,
-                    ROUND(SUM(i.line_total) - SUM(i.qty*COALESCE(p.cost_price,0)),2) profit,
-                    ROUND(CASE WHEN SUM(i.line_total)>0
-                          THEN (SUM(i.line_total)-SUM(i.qty*COALESCE(p.cost_price,0)))/SUM(i.line_total)*100
+                    SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)) qty, SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END)) sale,
+                    ROUND(SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END) * COALESCE(p.cost_price,0)),2) cost,
+                    ROUND(SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END)) - SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)*COALESCE(p.cost_price,0)),2) profit,
+                    ROUND(CASE WHEN SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END))>0
+                          THEN (SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END))-SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)*COALESCE(p.cost_price,0)))/SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END))*100
                           ELSE 0 END,1) margin_pct
                FROM rtl_sale_items i
                JOIN rtl_sales s ON s.id = i.sale_id
@@ -737,11 +740,11 @@ final class RetailReportService
     {
         $rows = self::q(
             "SELECT DATE(s.sold_at) d,
-                    SUM(i.line_total) sale,
-                    ROUND(SUM(i.qty * COALESCE(p.cost_price,0)),2) cost,
-                    ROUND(SUM(i.line_total) - SUM(i.qty*COALESCE(p.cost_price,0)),2) profit,
-                    ROUND(CASE WHEN SUM(i.line_total)>0
-                          THEN (SUM(i.line_total)-SUM(i.qty*COALESCE(p.cost_price,0)))/SUM(i.line_total)*100
+                    SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END)) sale,
+                    ROUND(SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END) * COALESCE(p.cost_price,0)),2) cost,
+                    ROUND(SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END)) - SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)*COALESCE(p.cost_price,0)),2) profit,
+                    ROUND(CASE WHEN SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END))>0
+                          THEN (SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END))-SUM((CASE WHEN i.line_kind='RETURN' THEN -i.qty WHEN i.line_kind='VOID' THEN 0 ELSE i.qty END)*COALESCE(p.cost_price,0)))/SUM((CASE WHEN i.line_kind='RETURN' THEN -i.line_total WHEN i.line_kind='VOID' THEN 0 ELSE i.line_total END))*100
                           ELSE 0 END,1) margin_pct
                FROM rtl_sale_items i
                JOIN rtl_sales s ON s.id = i.sale_id
@@ -901,4 +904,4 @@ final class RetailReportService
     }
 }
 
-// build: V191 build 2026-11-13
+// build: V231 build 2026-12-13
