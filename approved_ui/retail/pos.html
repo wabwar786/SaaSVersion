@@ -951,6 +951,7 @@ $('btnPrint').onclick=function(){RetailPrint.print()};
   if(BOOT.sa_by){ $('saChip').hidden=false; $('saChip').title='Super Admin: '+BOOT.sa_by+' (checking only — every bill is real and is logged)'; }
   $('taxLab').textContent=EXCL?'Tax charged (added)':'Tax charged (incl.)';
   RetailPrint.init(BOOT);
+  if(BOOT.setup_error&&!BOOT.counters_v2){ gate('Sale counter is not ready','The server could not prepare the sale counter. Send this line to support: '+BOOT.setup_error,false); return; }
   if(!BOOT.is_cashier){ gate('POS is for cashiers','Log in with a cashier user. Owners and managers see the bills in Sales / Invoices and Shift Closing History.',false); return; }
   if(!ACCT&&BOOT.shift&&BOOT.shift.status==='Open'){ gate('Close your old shift first','A shift opened before the update ('+BOOT.shift.account_no+') is still open. Close it on Opening & Closing Shift, then open your account.',true); $('gateGo').textContent='Opening & Closing Shift'; return; }
   if(!ACCT){ gate('Open your account first','Every cashier sells only on his OWN account. Open it on this counter with the opening cash, then come back to the POS.',true); return; }
@@ -985,4 +986,4 @@ function gate(h,p,showOpen){ $('gateH').textContent=h; $('gateP').textContent=p;
 </body>
 </html>
 
-<!-- build: V235 build 2026-12-13 -->
+<!-- build: V236 build 2026-12-13 -->

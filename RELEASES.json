@@ -2,6 +2,13 @@
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
     {
+      "build": "V236 build 2026-12-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Sale counter on the server: if a sale-counter column could not be added once, it is now added again by itself (before, it was never retried) and the cashier is still recognised (before, one failing piece hid \"is_cashier\" and a real cashier saw \"Accounts are opened by cashiers\"). A real server problem is now shown on Opening & Closing Shift / POS with its reason."
+    },
+    {
       "build": "V235 build 2026-12-13",
       "for": [
         "RETAIL"

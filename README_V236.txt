@@ -1,0 +1,197 @@
+SaaSVersion V236 build 2026-12-13  (RETAIL only - restaurant not touched)
+=====================================================================
+V236 is CUMULATIVE: V231 + V232 + V233 + V234 + V235 + V236.
+Install only V236, whatever version you have now.
+
+INSTALL ORDER
+-------------
+1. Take a database backup (as usual).
+2. Copy DELETE_OLD_FILES_V236.bat into your SaaSVersion folder and double-click it
+   - in your project folder on your local PC (the one you push to GitHub/Railway), and
+   - on the shop/server PC if you use the offline version.
+3. Extract SaaSVersion_V236.zip into the same SaaSVersion folder.
+4. Railway: on your local PC CMD, inside the project folder:
+      git add -A
+      git commit -m "V236 retail - cashier account fix"
+      git push
+   Wait until Railway dashboard -> Deployments shows the new deploy as Active.
+5. Log in as "cashier" -> Sale Counter -> Opening & Closing Shift.
+   Choose the counter, type the opening cash, press "Open account & go to POS".
+   If a red line shows at the top, send that line to support (it names the real
+   server problem).
+
+WHAT IS FIXED IN V236 (the "cashier cannot open an account" problem)
+--------------------------------------------------------------------
+Reason found and proven by a test:
+  When a screen of the sale counter loads, the server prepares several things
+  together (is this user a cashier, counters, POS passwords, FBR, logo).
+  They were inside ONE block: if any one of them failed on the server (for
+  example a new column that the server could not add on Railway), ALL of them
+  were dropped, "is this user a cashier" went missing, and a real cashier saw
+  "Accounts are opened by cashiers". Test: V235 with one missing column ->
+  is_cashier missing; V236 on the same database -> cashier, account opens.
+Fixes:
+  1. Each thing is prepared on its own. One failure no longer hides the others;
+     a cashier is always recognised.
+  2. The new columns are checked every time (cheaply). A column that could not
+     be added once is added again by itself. Before, a "ready" mark was written
+     even after a failure, so it was never retried.
+  3. If one column cannot be added, the others are still added (one by one).
+  4. A real server problem is shown in red on Opening & Closing Shift (and the
+     POS) with its reason, instead of a wrong message.
+
+WHICH SCREENS DOES A NEW USER GET?
+----------------------------------
+The ROLE decides the screens; there is nothing else to tick. In
+Users & Access -> + New user, choose the role:
+  Cashier          -> Opening & Closing Shift, Retail POS Counter, Sales / Invoices,
+                      Customer Credit / Khata, Shift Closing (own account only)
+  Store Manager    -> sale counter (all accounts), catalog, pricing, stock,
+                      purchasing, customers, khata, reports, settings
+  Floor Staff      -> products, prices, labels, stock count, scale items
+  Storekeeper      -> stock, goods received, batches, transfers, count, write-off
+  Purchase Officer -> purchase orders, purchasing, returns, suppliers, goods received
+Your "cashier" user (role Cashier) already has the right screens.
+
+ALSO INCLUDED - V235
+---------------------
+1. The problem: only a user whose ROLE NAME contains the word "Cashier" was
+   treated as a cashier. A user with another role that may use the Retail POS
+   (old role, custom role, renamed role, e.g. "Counter Staff" / "Sales Man")
+   got "POS is for cashiers" and could never open an account.
+   Now: a user who may use the Retail POS and is not the owner / a manager
+   is a cashier - he opens his own account and sells.
+   Owner / managers are the same as before (no own account; Super Admin
+   "Login as" still makes any user a cashier for checking).
+2. The "Back" button on the POS notice now goes to a page the user may open:
+   cashier -> Opening & Closing Shift; owner / manager -> Dashboard.
+3. Purchase Officer, Floor Staff, Storekeeper (no POS): still not cashiers.
+
+ALSO INCLUDED - V234
+-------------------
+A. Users & Access (System -> Users & Access)
+   1. "+ New user": full name, phone, username, email (optional), role,
+      password (at least 6, typed twice). The user can sign in at once.
+   2. Each user: Edit (name, phone, email, role), Password (set a new one),
+      Disable / Enable. Users are not deleted: a disabled user cannot sign in,
+      his bills, accounts and khata stay in the reports.
+   3. Safe: the owner row cannot be disabled, nobody can disable himself,
+      "Owner / Admin" is not offered for a new user, same username refused.
+   4. Who can use it: the owner, and Super Admin through "Login as".
+      Cashiers and other roles do not see the list and cannot create users.
+   5. Uses the same user service that already existed on the server
+      (no server file changed for this), so nothing else is affected.
+B. No restaurant words on any retail screen
+   1. Users & Access: the "restaurant's KDS/Tables" line removed.
+   2. Printers & Devices: printer type is Receipt / Label only (no "Kitchen").
+   3. Offline / Sync: step 2 says START_RETAIL.bat.
+   4. Settings: business type always shows "Supermarket / Retail".
+   5. New file START_RETAIL.bat (project folder): same start engine as before,
+      window title "Retail Software". The old START_RESTAURANT.bat is not touched.
+   Checked by a test that opens all 50 retail screens and searches the text.
+
+ALSO INCLUDED - V233 - Super Admin can use the whole retail software
+--------------------------------------------------------------------
+How to use (on the cloud / Railway site):
+  Super Admin panel -> open the business -> Login as -> choose the Owner
+  -> Sale Counter -> Opening & Closing Shift -> open account -> Retail POS Counter.
+  When done: close the account, then press Exit on the red Super Admin bar.
+
+1. In "Login as" the session is Owner + Cashier together: every retail screen,
+   plus open own account, sell, F3, +barcode, F11 void, F12 return, discount,
+   khata cash, close own account. Manager screens too (counters, settings,
+   POS passwords, close any forgotten account).
+2. POS passwords (discount / void / return) are not asked from Super Admin.
+   Each one is still logged: Void / Return log shows approver
+   "Super Admin (your email)".
+3. The account is marked "Opened by Super Admin" (cashier_shifts.sa_by) and
+   the cashier name on the account and on every bill gets "(SA)".
+   Example: "Demo Supermarket Owner (SA)".
+4. POS top bar shows an orange "SUPER ADMIN" badge. My Account page shows an
+   orange note: bills made here are REAL (stock and sale change).
+5. My Account page lists only the accounts of the user you logged in as
+   (Shift Closing History still shows everybody).
+6. Not changed: real cashiers (password still asked), normal owner / manager
+   login (still cannot open an account), cleared bill can never be edited
+   (also not by Super Admin), restaurant.
+7. Works on the cloud only (Login as is cloud only).
+
+ALSO INCLUDED - V232 FIXES (audit of the whole retail module)
+--------------------------------------------------
+1. Same bill saved twice is now impossible: if the network drops after F5 and
+   the cashier presses F5 again, the server returns the first bill (same number),
+   no duplicate sale, no double stock minus.
+2. Accounts opened online get "W" in the number (C1W-261213-1). Accounts opened
+   on a shop PC (offline node) have no W. So two places can never make the
+   same account number and sync never clashes.
+3. An old shift that was open before V231 (no account number) is shown on
+   My Account as "OLD SHIFT" with a Close button. Until it is closed the POS asks
+   to close it first. Nothing is lost.
+4. PIN safety: 3 wrong PINs = 1 minute lock (V231). New: 10 wrong PINs within
+   24 hours = PIN locked until the manager sets a new PIN in Settings.
+5. Report "Fast / slow moving" was counting all-time sales and took 30+ seconds;
+   now it counts only the chosen dates and opens in under 1 second.
+6. All reports use the date index (faster on big data).
+7. Sales summary + Dashboard "Returns" now include returns done at the POS (F12).
+8. Dashboard "Counters & accounts": each account shows its own last bill and its
+   closing figures; open accounts first.
+9. Manager/owner can close any forgotten open account from Shift Closing History.
+10. Khata payment and Close Account screens: checkbox size fixed.
+
+TESTS RUN (V236)
+----------------
+- New 9/9: column removed (as on Railway) -> cashier still a cashier, column added
+  back by itself, Open my account shows; table missing -> cashier still a cashier,
+  red line with the reason, open card still there; fixed -> no error
+- Proof: V235 on the same broken database -> is_cashier missing (the bug)
+- V235 11/11, Users & Access 23/23, no restaurant words (50 screens), Super Admin 19/19
+- Sale point all bill types 74 + 37; FBR 19; screens 62 + 11 + 23 + 27 + 32;
+  reports 35; PIN lock 3; 6 counters together: 180 bills, 0 errors
+- Restaurant smoke test: 8/8 screens open with no error (not changed)
+
+FILES IN THIS ZIP (delete the old copy first - DELETE_OLD_FILES_V236.bat does it)
+  VERSION          -> contains: V236 build 2026-12-13
+  RELEASES.json    -> contains: "V236 build 2026-12-13"
+  approved_ui/retail/closing.html            -> search: build: V232 build 2026-12-13
+  approved_ui/retail/counters.html           -> search: build: V232 build 2026-12-13
+  approved_ui/retail/khata.html              -> search: build: V232 build 2026-12-13
+  approved_ui/retail/module_config.js        -> search: build: V234 build 2026-12-13
+  approved_ui/retail/offline_sync.html       -> search: build: V234 build 2026-12-13
+  approved_ui/retail/pos.html                -> search: build: V236 build 2026-12-13
+  approved_ui/retail/pos_print.js            -> search: build: V232 build 2026-12-13
+  approved_ui/retail/products.html           -> search: build: V232 build 2026-12-13
+  approved_ui/retail/returns.html            -> search: build: V232 build 2026-12-13
+  approved_ui/retail/sales.html              -> search: build: V232 build 2026-12-13
+  approved_ui/retail/settings.html           -> search: build: V234 build 2026-12-13
+  approved_ui/retail/shell.js                -> search: build: V232 build 2026-12-13
+  approved_ui/retail/shift.html              -> search: build: V236 build 2026-12-13
+  approved_ui/retail/tax.html                -> search: build: V232 build 2026-12-13
+  approved_ui/retail/users.html              -> search: build: V234 build 2026-12-13
+  public/api.php                             -> search: build: V236 build 2026-12-13
+  public/router.php                          -> search: build: V232 build 2026-12-13
+  src/Services/RetailCatalog.php             -> search: build: V232 build 2026-12-13
+  src/Services/RetailCounter.php             -> search: build: V236 build 2026-12-13
+  src/Services/RetailDashboard.php           -> search: build: V232 build 2026-12-13
+  src/Services/RetailDocs.php                -> search: build: V232 build 2026-12-13
+  src/Services/RetailFiscal.php              -> search: build: V232 build 2026-12-13
+  src/Services/RetailItems.php               -> search: build: V232 build 2026-12-13
+  src/Services/RetailOrders.php              -> search: build: V232 build 2026-12-13
+  src/Services/RetailPos.php                 -> search: build: V233 build 2026-12-13
+  src/Services/RetailReportService.php       -> search: build: V232 build 2026-12-13
+  src/Services/RetailShift.php               -> search: build: V233 build 2026-12-13
+  src/Services/SettingsService.php           -> search: build: V232 build 2026-12-13
+  src/Services/Sync.php                      -> search: build: V232 build 2026-12-13
+  START_RETAIL.bat                           -> search: build: V234 build 2026-12-13
+
+(Files with an older V23x mark did not change since that version; they are in the
+zip so V236 is complete.)
+NEW FILES (no old copy): START_RETAIL.bat; and if V231 was never installed:
+src/Services/RetailCounter.php, src/Services/RetailFiscal.php, approved_ui/retail/pos_print.js
+
+KNOWN / NOT CHANGED
+-------------------
+- Restaurant shift close "There is no active transaction": old bug from V226,
+  restaurant code, not touched (as instructed).
+- stock_transfer.html shows an old script error; it is not in the menu.
+- FBR: tested with a test FBR service. Check on the real FBR service:
+  return credit note (invoice type 3) and the Rs 1 POS fee.

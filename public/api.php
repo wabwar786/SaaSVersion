@@ -4488,17 +4488,26 @@ case 'retail-boot':
      "METRO SUPERSTORE / Islamabad F10 / NTN 1234567-8" chhapta tha. */
   $st=[];try{$st=SettingsService::get();}catch(Throwable $e){}
   $cur=null;try{$cs=\Aio\Services\RetailShift::current();if($cs)$cur=\Aio\Services\RetailShift::shape($cs,\Aio\Services\RetailShift::summary($cs));}catch(Throwable $e){}
-  /* V231 — sale counter: cashier, own account, POS passwords (flags only), logo, FBR */
-  $v231=[];try{
-    $fc=FiscalService::settings();
-    $v231=['sa_by'=>\Aio\Services\RetailCounter::superBy(),'is_cashier'=>\Aio\Services\RetailCounter::isCashier(),'is_boss'=>\Aio\Services\RetailCounter::isBoss(),
-           'security'=>\Aio\Services\RetailCounter::security(),'counters_v2'=>\Aio\Services\RetailCounter::list(),
-           'fbr'=>['on'=>!empty($fc['enabled']),'pos_id'=>(string)($fc['pos_id']??''),'pos_fee'=>(!empty($fc['enabled'])&&strcasecmp((string)($fc['pos_fee']??'Off'),'On')===0)],
-           'price_mode'=>\Aio\Services\TaxMode::current(),'denoms'=>\Aio\Services\RetailShift::DENOMS,
-           'acct_tag'=>(string)cfg('app.role')==='cloud'?'W':''];
-    $lq=DB::pdo()->prepare("SELECT logo_url FROM tenants WHERE id=?");$lq->execute([tenant_id()]);$v231['logo']=(string)($lq->fetchColumn()?:'');
-    if($cur&&!empty($cur['counter_id'])){$dq=DB::pdo()->prepare("SELECT device_key FROM rtl_counters WHERE id=? AND tenant_id=?");$dq->execute([$cur['counter_id'],tenant_id()]);$v231['acct_device']=(string)($dq->fetchColumn()?:'');}
-  }catch(Throwable $e){ error_log('v231 boot: '.$e->getMessage()); }
+  /* V231 — sale counter: cashier, own account, POS passwords (flags only), logo, FBR.
+     V236 — every piece on its own: before, ONE failing piece (e.g. a column the
+     server could not add) dropped ALL of them, "is_cashier" went missing and a
+     real cashier saw "Accounts are opened by cashiers". The reason is now sent
+     as setup_error so the screen can show it. */
+  $v231=[];$__se=[];
+  $__try=function(string $k,callable $f)use(&$v231,&$__se){try{$v231[$k]=$f();}catch(Throwable $e){$__se[]=$k.': '.$e->getMessage();error_log('v231 boot '.$k.': '.$e->getMessage());}};
+  $__try('sa_by',fn()=>\Aio\Services\RetailCounter::superBy());
+  $__try('is_cashier',fn()=>\Aio\Services\RetailCounter::isCashier());
+  $__try('is_boss',fn()=>\Aio\Services\RetailCounter::isBoss());
+  $__try('security',fn()=>\Aio\Services\RetailCounter::security());
+  $__try('counters_v2',fn()=>\Aio\Services\RetailCounter::list());
+  $__try('fbr',function(){$fc=FiscalService::settings();return ['on'=>!empty($fc['enabled']),'pos_id'=>(string)($fc['pos_id']??''),'pos_fee'=>(!empty($fc['enabled'])&&strcasecmp((string)($fc['pos_fee']??'Off'),'On')===0)];});
+  $__try('price_mode',fn()=>\Aio\Services\TaxMode::current());
+  $v231['denoms']=\Aio\Services\RetailShift::DENOMS;
+  $v231['acct_tag']=(string)cfg('app.role')==='cloud'?'W':'';
+  $__try('logo',function(){$lq=DB::pdo()->prepare("SELECT logo_url FROM tenants WHERE id=?");$lq->execute([tenant_id()]);return (string)($lq->fetchColumn()?:'');});
+  if($cur&&!empty($cur['counter_id']))$__try('acct_device',function()use($cur){$dq=DB::pdo()->prepare("SELECT device_key FROM rtl_counters WHERE id=? AND tenant_id=?");$dq->execute([$cur['counter_id'],tenant_id()]);return (string)($dq->fetchColumn()?:'');});
+  foreach(\Aio\Services\RetailCounter::schemaErrors() as $__e)$__se[]=$__e;
+  if($__se)$v231['setup_error']=implode(' | ',array_slice($__se,0,4));
   ok([
     'business'=>['id'=>$t['id'],'name'=>$t['dn'],'slug'=>$t['slug'],
                  'industry'=>$t['industry_code'],'region'=>$t['region_profile']],
@@ -5187,4 +5196,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V233 build 2026-12-13
+// build: V236 build 2026-12-13

@@ -40,11 +40,16 @@ final class RetailCounter
         if (self::$ready) return;
         $mark = \dirname(__DIR__, 2) . '/storage/tmp/rtl_v231_schema.ok';
         $p = DB::pdo();
+        $add = self::columns();
         if (@\is_file($mark)) {
-            /* The marker is per computer; a fresh database (restore) still
-               needs the columns, so check ONE column cheaply. */
-            try { $p->query("SELECT client_ref FROM rtl_sales LIMIT 0"); $p->query("SELECT sa_by FROM cashier_shifts LIMIT 0"); self::$ready = true; return; }
-            catch (\Throwable $e) { @\unlink($mark); }
+            /* The marker is per computer; a fresh / restored database still
+               needs the columns. V236 — check EVERY column (one cheap
+               "SELECT cols LIMIT 0" per table); before, only two were checked,
+               so a column that failed once was never added again. */
+            try {
+                foreach ($add as $t => $list) $p->query("SELECT `" . \implode('`,`', \array_keys($list)) . "` FROM `$t` LIMIT 0");
+                self::$ready = true; return;
+            } catch (\Throwable $e) { @\unlink($mark); }
         }
         $cols = [];
         foreach ($p->query("SELECT table_name t, column_name c FROM information_schema.columns
@@ -53,34 +58,19 @@ final class RetailCounter
                               'rtl_departments','rtl_customer_ledger','rtl_held_bills')")->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $cols[\strtolower($r['t']) . '.' . \strtolower($r['c'])] = true;
         }
-        $add = [
-            'rtl_counters'   => ['code' => 'VARCHAR(10) NULL', 'device_key' => 'VARCHAR(64) NULL',
-                                 'device_bound_at' => 'DATETIME(6) NULL', 'device_label' => 'VARCHAR(120) NULL'],
-            'cashier_shifts' => ['account_no' => 'VARCHAR(40) NULL', 'counter_id' => 'CHAR(36) NULL',
-                                 'bill_seq' => 'INT NOT NULL DEFAULT 0', 'closed_by_manager' => 'TINYINT NOT NULL DEFAULT 0',
-                                 'closed_by_name' => 'VARCHAR(160) NULL', 'denom_json' => 'TEXT NULL',
-                                 'sa_by' => 'VARCHAR(160) NULL'],
-            'rtl_sales'      => ['shift_id' => 'CHAR(36) NULL', 'account_no' => 'VARCHAR(40) NULL', 'bill_seq' => 'INT NULL',
-                                 'sale_total' => 'DECIMAL(14,4) NOT NULL DEFAULT 0', 'return_total' => 'DECIMAL(14,4) NOT NULL DEFAULT 0',
-                                 'void_count' => 'INT NOT NULL DEFAULT 0', 'void_total' => 'DECIMAL(14,4) NOT NULL DEFAULT 0',
-                                 'pos_fee' => 'DECIMAL(10,2) NOT NULL DEFAULT 0',
-                                 'fbr_status' => 'VARCHAR(10) NULL', 'fbr_invoice_no' => 'VARCHAR(80) NULL',
-                                 'fbr_credit_no' => 'VARCHAR(80) NULL', 'fbr_msg' => 'VARCHAR(300) NULL',
-                                 'fbr_tries' => 'INT NOT NULL DEFAULT 0', 'client_ref' => 'VARCHAR(40) NULL'],
-            'rtl_sale_items' => ['line_kind' => "VARCHAR(8) NOT NULL DEFAULT 'SALE'", 'ref_item_id' => 'CHAR(36) NULL',
-                                 'ref_sale_id' => 'CHAR(36) NULL', 'ref_bill_no' => 'VARCHAR(60) NULL',
-                                 'tax_type' => 'CHAR(1) NULL', 'tax_amount' => 'DECIMAL(14,4) NOT NULL DEFAULT 0',
-                                 'mrp' => 'DECIMAL(14,4) NULL', 'pct_code' => 'VARCHAR(20) NULL',
-                                 'item_code' => 'VARCHAR(60) NULL', 'approved_by' => 'VARCHAR(160) NULL'],
-            'rtl_products'   => ['tax_type' => 'CHAR(1) NULL', 'mrp' => 'DECIMAL(14,4) NULL', 'pct_code' => 'VARCHAR(20) NULL'],
-            'rtl_departments'=> ['tax_type' => 'CHAR(1) NULL', 'tax_rate' => 'DECIMAL(6,3) NULL', 'pct_code' => 'VARCHAR(20) NULL'],
-            'rtl_customer_ledger' => ['shift_id' => 'CHAR(36) NULL'],
-            'rtl_held_bills' => ['shift_id' => 'CHAR(36) NULL'],
-        ];
         foreach ($add as $t => $list) {
             $parts = [];
             foreach ($list as $c => $def) if (empty($cols[$t . '.' . $c])) $parts[] = "ADD COLUMN `$c` $def";
-            if ($parts) { try { $p->exec("ALTER TABLE `$t` " . \implode(', ', $parts)); } catch (\Throwable $e) { error_log('v231 schema '.$t.': '.$e->getMessage()); } }
+            if ($parts) {
+                try { $p->exec("ALTER TABLE `$t` " . \implode(', ', $parts)); }
+                catch (\Throwable $e) {
+                    /* V236 — one column at a time, so one bad column does not stop the others */
+                    foreach ($parts as $one) {
+                        try { $p->exec("ALTER TABLE `$t` " . $one); }
+                        catch (\Throwable $e2) { self::$errors[] = $t . ': ' . $e2->getMessage(); error_log('v231 schema '.$t.': '.$e2->getMessage()); }
+                    }
+                }
+            }
         }
         $idx = [
             ['cashier_shifts', 'uq_shift_acct', 'UNIQUE KEY uq_shift_acct (site_id, account_no)'],
@@ -134,9 +124,44 @@ final class RetailCounter
         }
         try { $p->query("SELECT RELEASE_LOCK('rtl_v231_idx')"); } catch (\Throwable $e) {}
         self::$ready = true;
-        @\mkdir(\dirname($mark), 0775, true);
-        @\file_put_contents($mark, \date('c'));
+        if (!self::$errors) {   /* V236 — marker only when every column is there */
+            @\mkdir(\dirname($mark), 0775, true);
+            @\file_put_contents($mark, \date('c'));
+        }
     }
+
+    /** V236 — the columns the sale counter needs, per table. */
+    public static function columns(): array
+    {
+        return [
+            'rtl_counters'   => ['code' => 'VARCHAR(10) NULL', 'device_key' => 'VARCHAR(64) NULL',
+                                 'device_bound_at' => 'DATETIME(6) NULL', 'device_label' => 'VARCHAR(120) NULL'],
+            'cashier_shifts' => ['account_no' => 'VARCHAR(40) NULL', 'counter_id' => 'CHAR(36) NULL',
+                                 'bill_seq' => 'INT NOT NULL DEFAULT 0', 'closed_by_manager' => 'TINYINT NOT NULL DEFAULT 0',
+                                 'closed_by_name' => 'VARCHAR(160) NULL', 'denom_json' => 'TEXT NULL',
+                                 'sa_by' => 'VARCHAR(160) NULL'],
+            'rtl_sales'      => ['shift_id' => 'CHAR(36) NULL', 'account_no' => 'VARCHAR(40) NULL', 'bill_seq' => 'INT NULL',
+                                 'sale_total' => 'DECIMAL(14,4) NOT NULL DEFAULT 0', 'return_total' => 'DECIMAL(14,4) NOT NULL DEFAULT 0',
+                                 'void_count' => 'INT NOT NULL DEFAULT 0', 'void_total' => 'DECIMAL(14,4) NOT NULL DEFAULT 0',
+                                 'pos_fee' => 'DECIMAL(10,2) NOT NULL DEFAULT 0',
+                                 'fbr_status' => 'VARCHAR(10) NULL', 'fbr_invoice_no' => 'VARCHAR(80) NULL',
+                                 'fbr_credit_no' => 'VARCHAR(80) NULL', 'fbr_msg' => 'VARCHAR(300) NULL',
+                                 'fbr_tries' => 'INT NOT NULL DEFAULT 0', 'client_ref' => 'VARCHAR(40) NULL'],
+            'rtl_sale_items' => ['line_kind' => "VARCHAR(8) NOT NULL DEFAULT 'SALE'", 'ref_item_id' => 'CHAR(36) NULL',
+                                 'ref_sale_id' => 'CHAR(36) NULL', 'ref_bill_no' => 'VARCHAR(60) NULL',
+                                 'tax_type' => 'CHAR(1) NULL', 'tax_amount' => 'DECIMAL(14,4) NOT NULL DEFAULT 0',
+                                 'mrp' => 'DECIMAL(14,4) NULL', 'pct_code' => 'VARCHAR(20) NULL',
+                                 'item_code' => 'VARCHAR(60) NULL', 'approved_by' => 'VARCHAR(160) NULL'],
+            'rtl_products'   => ['tax_type' => 'CHAR(1) NULL', 'mrp' => 'DECIMAL(14,4) NULL', 'pct_code' => 'VARCHAR(20) NULL'],
+            'rtl_departments'=> ['tax_type' => 'CHAR(1) NULL', 'tax_rate' => 'DECIMAL(6,3) NULL', 'pct_code' => 'VARCHAR(20) NULL'],
+            'rtl_customer_ledger' => ['shift_id' => 'CHAR(36) NULL'],
+            'rtl_held_bills' => ['shift_id' => 'CHAR(36) NULL'],
+        ];
+    }
+
+    /** V236 — what went wrong while preparing the tables (shown to the owner). */
+    public static function schemaErrors(): array { return self::$errors; }
+    private static array $errors = [];
 
     /* ============================ roles ============================ */
 
@@ -429,4 +454,4 @@ final class RetailCounter
     }
 }
 
-// build: V235 build 2026-12-13
+// build: V236 build 2026-12-13
