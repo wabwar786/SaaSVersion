@@ -5,17 +5,133 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stock on Hand · Retail OS</title>
 <link rel="stylesheet" href="shared.css">
+<style>
+/* V227 — Stock on Hand (retail). Scoped to .sw so nothing else changes. */
+.sw{padding:12px 14px;display:flex;flex-direction:column;gap:10px;font:13px/1.35 "Segoe UI",system-ui,-apple-system,Arial,sans-serif;color:#1f2529;min-height:100vh;background:#f2f3f4}
+.sw *{box-sizing:border-box}
+.sw [hidden]{display:none!important}
+.sw .bar{display:flex;align-items:center;gap:10px}
+.sw .bar h1{font-size:18px;margin:0;font-weight:700}
+.sw .asof{font-size:12px;color:#5f666d}
+.sw .sp{flex:1}
+.sw .btn{height:30px;padding:0 12px;border:1px solid #c9cdd1;border-radius:4px;background:#fff;font:inherit;font-weight:600;color:#2b3137;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
+.sw .btn.primary{background:#1f5f4a;border-color:#1f5f4a;color:#fff}
+.sw .btn:disabled{opacity:.5;cursor:default}
+.sw .key{font-size:11px;color:#5f666d;border:1px solid #d5d8db;background:#fff;border-radius:4px;padding:3px 7px}
+.sw .key b{color:#1f2529;font-family:Consolas,ui-monospace,monospace}
+.sw .strip{display:flex;background:#fff;border:1px solid #d5d8db;border-radius:6px;overflow:hidden}
+.sw .strip button{flex:1;padding:8px 14px;border:0;border-right:1px solid #e1e3e5;background:#fff;text-align:left;font:inherit;cursor:pointer;color:inherit}
+.sw .strip button:last-child{border-right:0}
+.sw .strip button:hover{background:#f7f8f9}
+.sw .strip span{display:block;font-size:11px;color:#5f666d;font-weight:600}
+.sw .strip b{font-size:16px;font-variant-numeric:tabular-nums}
+.sw .strip .warn b{color:#9a5b00}.sw .strip .bad b{color:#b3261e}
+.sw .strip button.on{box-shadow:inset 0 -2px 0 #1f5f4a;background:#f6faf8}
+.sw .strip button.na{cursor:default}
+.sw .card{background:#fff;border:1px solid #d5d8db;border-radius:6px}
+.sw .flt{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #e1e3e5;flex-wrap:wrap}
+.sw .flt input[type=search],.sw .flt select{height:30px;border:1px solid #c9cdd1;border-radius:4px;padding:0 9px;font:inherit;background:#fff}
+.sw .flt input[type=search]{width:330px}
+.sw .flt input[type=search]:focus,.sw .flt select:focus{outline:2px solid #1f5f4a;border-color:#1f5f4a}
+.sw .flt select{max-width:220px}
+.sw .seg{display:flex;border:1px solid #c9cdd1;border-radius:4px;overflow:hidden}
+.sw .seg button{padding:0 11px;height:28px;font:inherit;font-size:12px;font-weight:600;color:#4a5157;border:0;border-right:1px solid #c9cdd1;background:#fff;cursor:pointer}
+.sw .seg button:last-child{border-right:0}
+.sw .seg button.on{background:#1f5f4a;color:#fff}
+.sw .chk{font-size:12px;color:#4a5157;display:flex;gap:5px;align-items:center;cursor:pointer}
+.sw .chk input{width:15px;height:15px;min-width:0;margin:0;padding:0;flex:none}
+.sw .chk,.sw .pg span,.sw .hint{white-space:nowrap}
+.sw .flt select,.sw .pg select{width:auto;min-width:0}
+.sw .flt input[type=search]{min-width:0;flex:none}
+.sw .hint{font-size:12px;color:#5f666d}
+.sw .tw{overflow:auto;position:relative}
+.sw table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+.sw th{position:sticky;top:0;background:#f7f8f9;font-size:11px;font-weight:700;color:#4a5157;text-align:left;padding:6px 8px;border-bottom:1px solid #c9cdd1;white-space:nowrap;z-index:1}
+.sw th.n,.sw td.n{text-align:right}
+.sw th[data-sort]{cursor:pointer;user-select:none}
+.sw th[data-sort]:hover{color:#1f2529}
+.sw th .s{color:#9aa0a6;font-size:9px;margin-left:3px}
+.sw th.sorted{color:#1f2529}.sw th.sorted .s{color:#1f5f4a}
+.sw td{padding:0 8px;height:30px;border-bottom:1px solid #eceef0;white-space:nowrap}
+.sw tbody tr:nth-child(even) td{background:#fbfbfc}
+.sw tbody tr:hover td{background:#eef5f1}
+.sw td.bc{font-family:Consolas,ui-monospace,monospace;font-size:12px;color:#4a5157}
+.sw td.nm{font-weight:600;max-width:340px;overflow:hidden;text-overflow:ellipsis}
+.sw td.dep{color:#4a5157;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.sw .mut{color:#9aa0a6;font-weight:400}
+.sw .st{display:inline-block;font-size:10.5px;font-weight:700;border-radius:3px;padding:1px 6px;border:1px solid}
+.sw .st.out{color:#b3261e;background:#fbf1f0;border-color:#e3c4c1}
+.sw .st.low{color:#9a5b00;background:#fbf4e6;border-color:#ead7b0}
+.sw .st.neg{color:#fff;background:#b3261e;border-color:#b3261e}
+.sw .st.ok{color:#2e7d4f;background:#eaf4ee;border-color:#c5ddcd}
+.sw .st.nocost{color:#5f666d;background:#f4f5f6;border-color:#d5d8db}
+.sw td.qlow{color:#9a5b00;font-weight:700}
+.sw td.qout{color:#b3261e;font-weight:700}
+.sw td.ord{color:#1f5f4a;font-weight:700}
+.sw tfoot td{background:#f7f8f9;font-weight:700;border-top:1px solid #c9cdd1;height:32px}
+.sw .empty{text-align:center;color:#5f666d;height:80px}
+.sw .pg{display:flex;align-items:center;gap:8px;padding:7px 10px;border-top:1px solid #e1e3e5;font-size:12px;color:#4a5157}
+.sw .pg .btn{height:26px;padding:0 9px;font-size:12px}
+.sw .pg select{height:26px;border:1px solid #c9cdd1;border-radius:4px;font:inherit;font-size:12px}
+.sw .ver{font-size:10.5px;color:#9aa0a6;text-align:right}
+.sw .busy{opacity:.55;transition:opacity .1s}
+.sw .err{color:#b3261e;font-weight:600}
+@media (max-width:1500px){.sw th,.sw td{padding-left:5px;padding-right:5px}.sw table{font-size:12px}.sw td.nm{max-width:230px}.sw td.dep{max-width:120px}.sw td.bc{font-size:11.5px}.sw .flt input[type=search]{width:260px}}
+</style>
 </head>
 <body>
 <div class="app">
   <aside class="sidebar" id="side"></aside>
   <main class="main">
-    <header class="header">
-      <button class="menu-btn" id="menuBtn">☰</button>
-      <div class="header-title"><h1>Stock on Hand</h1><p>Reorder level, out-of-stock and stock value</p></div>
-      <div class="header-spacer"></div>
-    </header>
-    <div class="content"></div>
+<div class="sw" id="sw">
+  <div class="bar">
+    <button class="menu-btn" id="menuBtn" type="button">&#9776;</button>
+    <h1>Stock on Hand</h1><span class="asof" id="asof"></span>
+    <div class="sp"></div>
+    <span class="key"><b>F2</b> Search</span><span class="key"><b>F5</b> Refresh</span>
+    <button class="btn" id="xls" type="button" hidden>Excel</button>
+    <button class="btn" id="prt" type="button">Print</button>
+    <a class="btn primary" id="newItem" href="products.html" hidden>+ New item</a>
+  </div>
+
+  <div class="strip" id="strip">
+    <button type="button" data-st="" class="on"><span>Items</span><b id="sItems">—</b></button>
+    <button type="button" class="na" tabindex="-1"><span>Stock value (cost)</span><b id="sCost">—</b></button>
+    <button type="button" class="na" tabindex="-1"><span>Stock value (sale price)</span><b id="sSale">—</b></button>
+    <button type="button" data-st="low" class="warn"><span>Low stock</span><b id="sLow">—</b></button>
+    <button type="button" data-st="out" class="bad"><span>Out of stock</span><b id="sOut">—</b></button>
+    <button type="button" data-st="neg" class="bad"><span>Negative stock</span><b id="sNeg">—</b></button>
+    <button type="button" data-st="nocost"><span>No cost price</span><b id="sNoCost">—</b></button>
+  </div>
+
+  <div class="card">
+    <div class="flt">
+      <input type="search" id="q" placeholder="Barcode or item name (F2)" autocomplete="off" spellcheck="false">
+      <select id="dept"><option value="">All departments</option></select>
+      <div class="seg" id="seg">
+        <button type="button" data-st="" class="on">All</button><button type="button" data-st="in">In stock</button><button type="button" data-st="low">Low</button><button type="button" data-st="out">Out</button><button type="button" data-st="neg">Negative</button><button type="button" data-st="nocost">No cost</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="hz"> Hide zero-stock items</label>
+      <div class="sp"></div>
+      <span class="hint" id="hint">Problems first: negative, out, low, no cost</span>
+    </div>
+    <div class="tw" id="tw"><table>
+      <thead><tr>
+        <th class="n">#</th><th>Barcode</th><th data-sort="name">Item name <span class="s">⇅</span></th><th>Department</th><th>Unit</th>
+        <th class="n" data-sort="qty">On hand <span class="s">⇅</span></th><th class="n">Reorder at</th><th class="n">Max</th><th class="n">To order</th>
+        <th class="n">Cost</th><th class="n" data-sort="value">Stock value <span class="s">⇅</span></th><th class="n">Sale price</th><th>Last received</th><th data-sort="status">Status <span class="s">⇅</span></th>
+      </tr></thead>
+      <tbody id="rows"><tr><td colspan="14" class="empty">Loading…</td></tr></tbody>
+      <tfoot id="foot"></tfoot>
+    </table></div>
+    <div class="pg">
+      <span id="cnt"></span><div class="sp"></div>
+      <span>Rows</span><select id="size"><option>20</option><option>50</option><option>100</option></select>
+      <button class="btn" id="prev" type="button">‹ Prev</button><span id="pno"></span><button class="btn" id="next" type="button">Next ›</button>
+    </div>
+  </div>
+  <div class="ver" id="ver"></div>
+</div>
   </main>
 </div>
 <div class="scrim" id="scrim"></div>
@@ -23,8 +139,142 @@
 <script src="store.js"></script>
 <script src="retail_api.js"></script>
 <script src="shell.js" data-active="inventory"></script>
-<script src="module.js"></script>
-<script src="module_config.js"></script>
-<script>RetailModule.render(MODULE_CONFIGS['stock']);</script>
+<script>
+/* V227 — Stock on Hand. All searching, filtering, sorting and paging is done by the
+   server (rstock-list), so 26,000+ items stay fast. Excel only when Super Admin allowed it. */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var LAB = { neg: 'Negative', out: 'Out of stock', low: 'Low', nocost: 'No cost', ok: 'In stock' };
+  var S = { q: '', department_id: '', status: '', hide_zero: '', sort: 'status', dir: 'asc', page: 1, size: 20 };
+  var seq = 0, DATA = null, META = false, BIZ = '', BUILD = '';
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  /* Pakistani grouping: 3,11,604 */
+  function f(x, dec) {
+    var n = Number(x || 0), neg = n < 0; n = Math.abs(n);
+    var s = n.toFixed(dec === undefined ? (Math.round(n) === n ? 0 : 2) : dec), p = s.split('.'), i = p[0];
+    var last3 = i.slice(-3), rest = i.slice(0, -3); if (rest) last3 = ',' + last3;
+    rest = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+    return (neg ? '−' : '') + rest + last3 + (p[1] ? '.' + p[1] : '');
+  }
+  function fq(x) { return f(x, Math.round(x) === Number(x) ? 0 : 3).replace(/\.?0+$/, function (m) { return m.indexOf('.') === 0 ? '' : m; }); }
+  function fd(v) { var m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; v = String(v || ''); return v.length >= 10 ? v.slice(8, 10) + '-' + m[+v.slice(5, 7) - 1] + '-' + v.slice(2, 4) : '—'; }
+  function qs(o) { var a = []; for (var k in o) if (o[k] !== '' && o[k] != null) a.push(k + '=' + encodeURIComponent(o[k])); return a.join('&'); }
+
+  function load(withSum) {
+    var my = ++seq;
+    $('tw').classList.add('busy');
+    var p = { q: S.q, department_id: S.department_id, status: S.status, hide_zero: S.hide_zero, sort: S.sort, dir: S.dir, page: S.page, size: S.size };
+    if (!META) p.meta = 1;
+    if (!withSum && META) p.nosum = 1;
+    fetch('/api.php?action=rstock-list&' + qs(p) + '&_=' + Date.now(), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, message: 'HTTP ' + r.status }; }); })
+      .then(function (r) {
+        if (my !== seq) return;               /* a newer search already went out */
+        $('tw').classList.remove('busy');
+        if (!r || !r.ok) { $('rows').innerHTML = '<tr><td colspan="14" class="empty err">' + esc((r && r.message) || 'Could not load') + '</td></tr>'; $('foot').innerHTML = ''; return; }
+        if (!META) meta(r);
+        if (r.summary) summary(r.summary);
+        DATA = r; S.page = r.page; draw();
+      })
+      .catch(function () { if (my !== seq) return; $('tw').classList.remove('busy'); $('rows').innerHTML = '<tr><td colspan="14" class="empty err">Server not reachable</td></tr>'; });
+  }
+
+  function meta(r) {
+    META = true; BIZ = r.biz || ''; BUILD = r.build || '';
+    $('dept').innerHTML = '<option value="">All departments</option>' + (r.departments || []).map(function (d) { return '<option value="' + esc(d.id) + '">' + esc(d.name) + '</option>'; }).join('');
+    $('xls').hidden = !(r.can && r.can.export);
+    $('newItem').hidden = !(r.can && r.can.new_item);
+    $('ver').textContent = 'Stock on Hand · ' + BUILD;
+    $('asof').textContent = (BIZ ? BIZ + ' · ' : '') + 'as of ' + fd(r.now) + ' ' + String(r.now || '').slice(11, 16);
+  }
+  function summary(s) {
+    $('sItems').textContent = f(s.items); $('sCost').textContent = 'Rs ' + f(s.val_cost, 0); $('sSale').textContent = 'Rs ' + f(s.val_sale, 0);
+    $('sLow').textContent = f(s.low); $('sOut').textContent = f(s.out); $('sNeg').textContent = f(s.neg); $('sNoCost').textContent = f(s.nocost);
+  }
+
+  function draw() {
+    var r = DATA, off = (r.page - 1) * r.size;
+    var tq = 0, to = 0, tv = 0;
+    $('rows').innerHTML = r.rows.map(function (x, i) {
+      tq += x.qty; to += x.to_order; tv += x.value;
+      var qc = (x.st === 'out' || x.st === 'neg') ? 'qout' : x.st === 'low' ? 'qlow' : '';
+      return '<tr><td class="n mut">' + (off + i + 1) + '</td><td class="bc">' + (x.code ? esc(x.code) : '<span class="mut">—</span>') + '</td>' +
+        '<td class="nm" title="' + esc(x.name) + '">' + esc(x.name) + '</td><td class="dep">' + (x.dept ? esc(x.dept) : '<span class="mut">—</span>') + '</td><td>' + esc(x.unit) + '</td>' +
+        '<td class="n ' + qc + '">' + fq(x.qty) + '</td>' +
+        '<td class="n' + (x.min ? '' : ' mut') + '">' + fq(x.min) + '</td><td class="n' + (x.max ? '' : ' mut') + '">' + fq(x.max) + '</td>' +
+        '<td class="n ord">' + (x.to_order ? fq(x.to_order) : '<span class="mut">—</span>') + '</td>' +
+        '<td class="n">' + (x.cost > 0 ? f(x.cost, 2) : '<span class="mut">—</span>') + '</td>' +
+        '<td class="n">' + (x.cost > 0 ? f(x.value, 0) : '<span class="mut">—</span>') + '</td>' +
+        '<td class="n">' + f(x.sale) + '</td><td>' + (x.last ? fd(x.last) : '<span class="mut">—</span>') + '</td>' +
+        '<td><span class="st ' + x.st + '">' + LAB[x.st] + '</span></td></tr>';
+    }).join('') || '<tr><td colspan="14" class="empty">' + (S.q ? 'No item matches "' + esc(S.q) + '".' : 'No item.') + '</td></tr>';
+    $('foot').innerHTML = r.rows.length ? '<tr><td></td><td colspan="4">Page total · ' + r.rows.length + ' items</td><td class="n">' + fq(tq) + '</td><td></td><td></td><td class="n">' + fq(to) + '</td><td></td><td class="n">' + f(tv, 0) + '</td><td colspan="3"></td></tr>' : '';
+    $('cnt').textContent = r.total ? (off + 1) + '–' + (off + r.rows.length) + ' of ' + f(r.total) : '0 items';
+    $('pno').textContent = 'Page ' + f(r.page) + ' of ' + f(r.pages);
+    $('prev').disabled = r.page <= 1; $('next').disabled = r.page >= r.pages;
+    [].forEach.call(document.querySelectorAll('.sw th[data-sort]'), function (th) {
+      var on = th.getAttribute('data-sort') === S.sort;
+      th.classList.toggle('sorted', on); th.querySelector('.s').textContent = on ? (S.dir === 'desc' ? '▼' : '▲') : '⇅';
+    });
+    $('hint').textContent = S.sort === 'status' && S.dir === 'asc' ? 'Problems first: negative, out, low, no cost' : '';
+  }
+
+  function setStatus(st) {
+    S.status = st; S.page = 1;
+    [].forEach.call(document.querySelectorAll('#seg button'), function (b) { b.classList.toggle('on', b.getAttribute('data-st') === st); });
+    [].forEach.call(document.querySelectorAll('#strip button[data-st]'), function (b) { b.classList.toggle('on', b.getAttribute('data-st') === st); });
+    load(false);
+  }
+
+  var t = null;
+  $('q').addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { S.q = $('q').value.trim(); S.page = 1; load(false); }, 250); });
+  $('q').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(t); S.q = $('q').value.trim(); S.page = 1; load(false); }
+    if (e.key === 'Escape') { $('q').value = ''; clearTimeout(t); S.q = ''; S.page = 1; load(false); }
+  });
+  $('dept').addEventListener('change', function () { S.department_id = this.value; S.page = 1; load(false); });
+  $('hz').addEventListener('change', function () { S.hide_zero = this.checked ? 1 : ''; S.page = 1; load(false); });
+  $('seg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) setStatus(b.getAttribute('data-st')); });
+  $('strip').addEventListener('click', function (e) { var b = e.target.closest('button[data-st]'); if (b) setStatus(b.getAttribute('data-st')); });
+  $('size').addEventListener('change', function () { S.size = +this.value; S.page = 1; load(false); });
+  $('prev').onclick = function () { if (S.page > 1) { S.page--; load(false); } };
+  $('next').onclick = function () { S.page++; load(false); };
+  document.querySelector('.sw thead').addEventListener('click', function (e) {
+    var th = e.target.closest('th[data-sort]'); if (!th) return;
+    var k = th.getAttribute('data-sort');
+    if (S.sort === k) S.dir = S.dir === 'asc' ? 'desc' : 'asc';
+    else { S.sort = k; S.dir = (k === 'qty' || k === 'name' || k === 'status') ? 'asc' : 'desc'; }
+    S.page = 1; load(false);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'F2') { e.preventDefault(); $('q').focus(); $('q').select(); }
+    if (e.key === 'F5' && !e.ctrlKey) { e.preventDefault(); load(true); }
+  });
+  $('xls').onclick = function () {
+    location.href = '/api.php?action=rstock-export&' + qs({ q: S.q, department_id: S.department_id, status: S.status, hide_zero: S.hide_zero, sort: S.sort, dir: S.dir });
+  };
+  $('prt').onclick = function () {
+    if (!DATA) return;
+    var css = 'body{font:11.5px/1.35 "Segoe UI",Arial,sans-serif;color:#111;margin:12px}h3{margin:0;font-size:15px}.mini{font-size:11px;color:#555}' +
+      'table{width:100%;border-collapse:collapse;margin-top:6px}th,td{padding:3px 5px;border-bottom:1px solid #ddd;text-align:left}th{background:#f3f3f3;font-size:10.5px}.n{text-align:right}@page{margin:9mm}';
+    var flt = [S.q ? 'Search: ' + S.q : '', S.department_id ? 'Department: ' + $('dept').options[$('dept').selectedIndex].text : '', S.status ? 'Status: ' + ($('seg').querySelector('.on') || {}).textContent : ''].filter(Boolean).join(' · ');
+    var h = '<h3>STOCK ON HAND</h3><div class="mini">' + esc(BIZ) + ' · ' + esc($('asof').textContent) + (flt ? ' · ' + esc(flt) : '') + ' · ' + esc($('cnt').textContent) + '</div>' +
+      '<table><thead><tr><th>Barcode</th><th>Item name</th><th>Department</th><th class="n">On hand</th><th class="n">Reorder</th><th class="n">To order</th><th class="n">Cost</th><th class="n">Value</th><th class="n">Sale</th><th>Status</th></tr></thead><tbody>' +
+      DATA.rows.map(function (x) { return '<tr><td>' + esc(x.code) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.dept) + '</td><td class="n">' + fq(x.qty) + ' ' + esc(x.unit) + '</td><td class="n">' + fq(x.min) + '</td><td class="n">' + (x.to_order ? fq(x.to_order) : '') + '</td><td class="n">' + (x.cost > 0 ? f(x.cost, 2) : '') + '</td><td class="n">' + (x.cost > 0 ? f(x.value, 0) : '') + '</td><td class="n">' + f(x.sale) + '</td><td>' + LAB[x.st] + '</td></tr>'; }).join('') +
+      '</tbody></table><div class="mini" style="margin-top:6px">Retail OS · ' + esc(BUILD) + '</div>';
+    var fr = $('stkPrint');
+    if (!fr) { fr = document.createElement('iframe'); fr.id = 'stkPrint'; fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr); }
+    var d = fr.contentWindow.document; d.open(); d.write('<!doctype html><html><head><meta charset="utf-8"><style>' + css + '</style></head><body>' + h + '</body></html>'); d.close();
+    setTimeout(function () { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { } }, 150);
+  };
+
+  load(true);
+  setTimeout(function () { $('q').focus(); }, 50);
+})();
+</script>
 </body>
 </html>
+
+<!-- build: V227 build 2026-12-13 -->

@@ -3865,6 +3865,32 @@ case 'sa-owner-mobile-toggle':needSuper();
      'link'=>$base.'/m'.($row['slug']?('?b='.rawurlencode((string)$row['slug'])):''),
      'message'=>$on?'Owner app switched on':'Owner app switched off']);
 
+/* V227 — Super Admin: Excel export of Stock on Hand, per RETAIL business. Off unless switched on here. */
+case 'sa-stock-export-status':needSuper();
+ $tid=(string)($_GET['tenant_id']??''); if($tid==='')fail('tenant_id is required');
+ $q=DB::pdo()->prepare("SELECT features_json,industry_code,COALESCE(display_name,name) nm FROM tenants WHERE id=? LIMIT 1");
+ $q->execute([$tid]); $row=$q->fetch(); if(!$row)fail('Business not found',404);
+ if(strtoupper((string)$row['industry_code'])!=='RETAIL')fail('Only for retail businesses');
+ $f=$row['features_json']?(json_decode((string)$row['features_json'],true)?:null):null;
+ ok(['enabled'=>is_array($f)&&in_array('stock_export',$f,true),'name'=>(string)$row['nm']]);
+case 'sa-stock-export-toggle':needSuper();
+ $d=body(); $tid=(string)($d['tenant_id']??''); if($tid==='')fail('tenant_id is required');
+ $on=(bool)($d['enabled']??false); $p=DB::pdo();
+ $q=$p->prepare("SELECT features_json,industry_code FROM tenants WHERE id=? LIMIT 1");
+ $q->execute([$tid]); $row=$q->fetch(); if(!$row)fail('Business not found',404);
+ if(strtoupper((string)$row['industry_code'])!=='RETAIL')fail('Only for retail businesses');
+ $cur=$row['features_json']?(json_decode((string)$row['features_json'],true)?:null):null;
+ if($cur===null){
+   /* No limit set yet (= all modules). Writing only ["stock_export"] would switch every other module off,
+      so the full current list is written first (same as the owner app switch). */
+   $mq=$p->prepare("SELECT module_key FROM platform_modules WHERE is_active=1 AND industry_code IN ('RETAIL','COMMON')");
+   $mq->execute(); $cur=array_column($mq->fetchAll(),'module_key');
+ }
+ $cur=array_values(array_unique(array_filter($cur,fn($k)=>$k!=='stock_export')));
+ if($on)$cur[]='stock_export';
+ $p->prepare("UPDATE tenants SET features_json=?,updated_at=NOW(6) WHERE id=?")->execute([json_encode(array_values($cur)),$tid]);
+ Audit::log($on?'STOCK_EXPORT_ON':'STOCK_EXPORT_OFF','platform',['label'=>$tid]);
+ ok(['enabled'=>$on,'message'=>$on?'Excel export switched on':'Excel export switched off']);
 case 'sa-features-get':
  /* ============================================================
     V141 — features ab GROUPS ki shakal mein jate hain.
@@ -3909,6 +3935,12 @@ case 'sa-features-save':
     ajnabi key chup chaap store na ho jaye. */
  $valid=\Aio\Services\ModuleGroups::keysFor($ind);
  $f=array_values(array_intersect($f,$valid));
+ /* V227 — the retail "Excel export" switch is not a menu module: keep it as it was. */
+ $keepExp=false;
+ if($ind==='RETAIL'){ $kq=DB::pdo()->prepare("SELECT features_json FROM tenants WHERE id=? LIMIT 1"); $kq->execute([$tid]);
+   $kf=json_decode((string)$kq->fetchColumn(),true); $keepExp=is_array($kf)&&in_array('stock_export',$kf,true); }
+ if($keepExp&&!$f)$f=$valid;
+ if($keepExp)$f[]='stock_export';
  /* Dashboard hamesha shamil — warna customer login ke baad kisi safhe
     par nahi utarta aur sidebar ka ghar ka link toot jata hai. */
  if($f)foreach(\Aio\Services\ModuleGroups::ALWAYS_ON as $k)if(!in_array($k,$f,true))$f[]=$k;
@@ -4697,6 +4729,36 @@ case 'rdoc-cancel':
    Ledger, balances, suppliers: 'suppliers'. Register + copy: 'grn'.
    Cancel: manager / owner (service check).
    ============================================================ */
+/* V227 — Stock on Hand (retail). Server-side search + paging; export only when Super Admin switched it on. */
+case 'rstock-list':
+  needLogin(); needRetail(); needRetailModule('inventory');
+  try{
+    $r=\Aio\Services\RetailStockView::page($_GET);
+    if(!empty($_GET['meta'])){
+      $bz=''; try{ $tq=DB::pdo()->prepare("SELECT COALESCE(display_name,name) FROM tenants WHERE id=?"); $tq->execute([tenant_id()]); $bz=(string)$tq->fetchColumn(); }catch(Throwable $e){}
+      $r['departments']=\Aio\Services\RetailStockView::departments();
+      $r['biz']=$bz; $r['now']=date('Y-m-d H:i');
+      $r['can']=['export'=>\Aio\Services\RetailStockView::canExport(),'new_item'=>Auth::canModule('products')];
+      $r['build']=trim((string)@file_get_contents(dirname(__DIR__).'/VERSION'));
+    }
+    if(empty($_GET['nosum']))$r['summary']=\Aio\Services\RetailStockView::summary();
+    ok($r);
+  }catch(Throwable $e){ fail(retailMsg($e)); }
+case 'rstock-export':
+  needLogin(); needRetail(); needRetailModule('inventory');
+  if(!\Aio\Services\RetailStockView::canExport())fail('Export is not switched on for this business. Ask Wabwar support.',403);
+  try{
+    $rows=\Aio\Services\RetailStockView::all($_GET);
+    try{ Audit::log('EXPORT','retail_stock',['label'=>count($rows).' rows']); }catch(Throwable $e){}
+    $L=['St','Barcode','Item name','Department','Unit','On hand','Reorder at','Max','To order','Cost','Stock value','Sale price','Last received','Status'];
+    $lab=['neg'=>'Negative','out'=>'Out of stock','low'=>'Low','nocost'=>'No cost','ok'=>'In stock'];
+    $csv=function($a){return implode(',',array_map(function($c){$c=(string)$c;if($c!==''&&strpbrk($c[0],'=+-@')!==false&&!is_numeric($c))$c="'".$c;return '"'.str_replace('"','""',$c).'"';},$a))."\r\n";};
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="stock_on_hand_'.date('Y-m-d').'.csv"');
+    $out="\xEF\xBB\xBF".$csv(array_slice($L,1)); 
+    foreach($rows as $r)$out.=$csv(["\t".$r['code'],$r['name'],$r['dept'],$r['unit'],$r['qty'],$r['min'],$r['max'],$r['to_order'],$r['cost'],$r['value'],$r['sale'],$r['last'],$lab[$r['st']]??'']);
+    echo $out; exit;
+  }catch(Throwable $e){ fail(retailMsg($e)); }
 case 'rpay-suppliers':
   needLogin(); needRetail();
   if(!Auth::canModule('suppliers')&&!Auth::canModule('accounting')&&!Auth::canModule('grn'))needRetailModule('suppliers');
@@ -4982,4 +5044,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V226 build 2026-12-09
+// build: V227 build 2026-12-13

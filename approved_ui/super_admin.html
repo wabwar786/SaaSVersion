@@ -1132,7 +1132,8 @@ function renderBizPanel(){
       +'<button class="btn sm" onclick="copyText(\''+esc(b.client_link||'')+'\')">Copy client link</button></div></div>'
     +'<div class="bz-grp"><h4>Setup</h4><div class="bz-grid">'+btn('Detail','bizDetail')+btn('Branding','bizBrand')+btn('Features','bizFeatures')
       +btn('FBR','bizFbr')+btn('Owner app','bizOwnerApp')+btn('WhatsApp','bizWa')
-      +(String(b.industry_code||'').toUpperCase()==='RESTAURANT'?btn('Copy menu','bizMenuCopy'):'')+'</div></div>'
+      +(String(b.industry_code||'').toUpperCase()==='RESTAURANT'?btn('Copy menu','bizMenuCopy'):'')
+      +(String(b.industry_code||'').toUpperCase()==='RETAIL'?btn('Excel export','bizStockExport'):'')+'</div></div>'
     +'<div class="bz-grp"><h4>Danger zone</h4><div class="bz-grid">'+(susp?btn('Activate business','bizToggle'):btn('Suspend business','bizToggle',' bz-danger'))+'</div></div>';
   var want=b.id;
   api('sa-business-last-sale&tenant_id='+encodeURIComponent(b.id)).then(function(j){
@@ -1697,6 +1698,34 @@ async function bizOwnerApp(id){
        chahiye hota hai, aur dialog band kar dena usay dobara dhoondne
        par majboor karta. */
     if(r.enabled) bizOwnerApp(id); else loadBiz();
+  };
+}
+
+/* V227 — RETAIL only: Excel export on the Stock on Hand screen. Off for every
+   business until switched on here; the server checks it on every export. */
+async function bizStockExport(id){
+  const st=await api('sa-stock-export-status&tenant_id='+encodeURIComponent(id));
+  if(!st.ok){toast(st.message||'Status not found');return}
+  const on=!!st.enabled;
+  const ov=sModal('<h3 style="margin:0 0 4px">Excel export</h3>'
+    +'<p class="lead" style="margin:0 0 14px">'+esc(st.name||'')+'</p>'
+    +'<div class="note" style="margin-bottom:12px">Currently: '+(on?'<span class="tag green">On</span>':'<span class="tag red">Off</span>')+'</div>'
+    +'<div style="font-size:12.5px;line-height:1.75;color:var(--muted)">'
+      +'Shows the <b>Excel</b> button on <b>Stock on Hand</b> for this business. It downloads the whole stock list '
+      +'(barcode, item, quantity, cost, value, sale price).'
+      +'<br>Off = no button, and the server refuses the download even from a direct link.'
+      +'<br><span class="muted">Offline shop PCs get the change at their next sync.</span>'
+    +'</div>'
+    +'<div class="row" style="margin-top:16px;gap:8px">'
+      +'<button class="btn ghost" data-x>Cancel</button>'
+      +'<button class="btn'+(on?' danger':'')+'" id="seGo">'+(on?'Turn off':'Turn on')+'</button>'
+    +'</div>');
+  ov.querySelector('#seGo').onclick=async function(){
+    const label=this.textContent; this.disabled=true; this.textContent='Saving…';
+    const r=await api('sa-stock-export-toggle',{tenant_id:id,enabled:!on});
+    this.disabled=false; this.textContent=label;
+    if(!r.ok){toast(r.message||'Failed');return}
+    toast(r.message||'Done'); ov.remove();
   };
 }
 
@@ -2788,4 +2817,4 @@ function showCreated(b){
 </body>
 </html>
 
-<!-- build: V225 build 2026-12-08 -->
+<!-- build: V227 build 2026-12-13 -->

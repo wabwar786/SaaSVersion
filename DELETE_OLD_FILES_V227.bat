@@ -1,15 +1,15 @@
 @echo off
 setlocal
-title V208 - delete old files before extracting
+title V227 - delete old files before extracting
 REM ============================================================
-REM  V208 build 2026-11-22 - deletes ONLY the files this update
+REM  V227 build 2026-12-13 - deletes ONLY the files this update
 REM  replaces, so Windows extraction never asks "Replace or Skip".
 REM
 REM  HOW TO USE (your local PC, project folder):
 REM   1. Copy this file into the project folder (the folder that
 REM      has VERSION, public, src and approved_ui).
 REM   2. Double-click it.
-REM   3. Then extract SaaSVersion_V208.zip into the same folder.
+REM   3. Then extract SaaSVersion_V227.zip into the same folder.
 REM ============================================================
 
 cd /d "%~dp0"
@@ -22,17 +22,14 @@ echo Project folder: %CD%
 echo Current version:
 type VERSION
 echo.
-echo These files will be deleted (V208 replaces them):
+echo These files will be deleted (V227 replaces them):
 echo.
 for %%F in (
   "VERSION"
   "RELEASES.json"
-  "src\Services\RetailDocs.php"
   "public\api.php"
-  "public\router.php"
-  "approved_ui\retail\shell.js"
-  "scripts\migration_order.php"
-  "scripts\check_module_groups.php"
+  "approved_ui\super_admin.html"
+  "approved_ui\retail\stock.html"
 ) do echo    %%~F
 
 echo.
@@ -43,12 +40,9 @@ set COUNT=0
 for %%F in (
   "VERSION"
   "RELEASES.json"
-  "src\Services\RetailDocs.php"
   "public\api.php"
-  "public\router.php"
-  "approved_ui\retail\shell.js"
-  "scripts\migration_order.php"
-  "scripts\check_module_groups.php"
+  "approved_ui\super_admin.html"
+  "approved_ui\retail\stock.html"
 ) do (
   if exist "%%~F" (
     del /f /q "%%~F"
@@ -65,7 +59,7 @@ for %%F in (
 
 echo.
 echo Done. %COUNT% file(s) deleted.
-echo NEXT: extract SaaSVersion_V208.zip into this same folder:
+echo NEXT: extract SaaSVersion_V227.zip into this same folder:
 echo       %CD%
 echo.
 pause
