@@ -161,11 +161,30 @@ final class RetailCounter
         if ($userId === null && self::superBy() !== '') return true;
         $uid = $userId ?? (string)((Auth::user() ?: [])['id'] ?? '');
         if ($uid === '') return false;
+        /* 1) a role named "...Cashier..." */
         try {
             $q = DB::pdo()->prepare("SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-                                      WHERE ur.user_id=? AND r.name LIKE '%Cashier%' AND r.deleted_at IS NULL");
+                                      WHERE ur.user_id=? AND r.name LIKE '%Cashier%'");
             $q->execute([$uid]);
-            return (int)$q->fetchColumn() > 0;
+            if ((int)$q->fetchColumn() > 0) return true;
+        } catch (\Throwable $e) { }
+        /* 2) V235 — any other role (old, custom or renamed: "Counter Staff",
+           "Sales Man"...) that may use the Retail POS, when the user is not the
+           owner / a manager. Before, such a user could not open an account at all. */
+        try {
+            $self = $userId === null || $userId === (string)((Auth::user() ?: [])['id'] ?? '');
+            if ($self) {
+                if (Auth::isAdmin() || Auth::isManager()) return false;
+                return Auth::canModule('rpos');
+            }
+            $q = DB::pdo()->prepare("SELECT COALESCE(is_tenant_admin,0) FROM users WHERE id=?");
+            $q->execute([$uid]);
+            if ((int)$q->fetchColumn() === 1) return false;
+            $q = DB::pdo()->prepare("SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+                                      WHERE ur.user_id=? AND (r.name LIKE '%Manager%' OR r.name LIKE '%Owner%' OR r.name LIKE '%Admin%')");
+            $q->execute([$uid]);
+            if ((int)$q->fetchColumn() > 0) return false;
+            return \in_array('rpos', Auth::moduleKeys($uid), true);
         } catch (\Throwable $e) { return false; }
     }
 
@@ -410,4 +429,4 @@ final class RetailCounter
     }
 }
 
-// build: V233 build 2026-12-13
+// build: V235 build 2026-12-13

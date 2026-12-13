@@ -2,6 +2,13 @@
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
     {
+      "build": "V235 build 2026-12-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Sale counter: a user whose role is not named \"Cashier\" (old, custom or renamed role) but may use the Retail POS is now treated as a cashier and can open his account and sell (also through Super Admin Login as). The Back button on the POS notice now goes to a page the user may open."
+    },
+    {
       "build": "V234 build 2026-12-13",
       "for": [
         "RETAIL"

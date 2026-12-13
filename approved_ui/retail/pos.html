@@ -245,7 +245,7 @@ html,body{height:100%;overflow:hidden}
 
 <!-- no account / not a cashier -->
 <div class="gate" id="gate" hidden><div class="box"><h2 id="gateH">&mdash;</h2><p id="gateP"></p>
-  <a class="btn primary" id="gateGo" href="shift.html">Open my account</a> <a class="btn" href="index.html">Back</a></div></div>
+  <a class="btn primary" id="gateGo" href="shift.html">Open my account</a> <a class="btn" id="gateBack" href="index.html">Back</a></div></div>
 
 <!-- PIN -->
 <div class="modal" id="pinModal"><div class="dialog" style="width:min(400px,100%)">
@@ -964,7 +964,15 @@ $('btnPrint').onclick=function(){RetailPrint.print()};
   function tick(){ $('clock').textContent=new Date().toTimeString().slice(0,5) } tick(); setInterval(tick,10000);
   $('perf').textContent='● Server PC';
 })();
-function gate(h,p,showOpen){ $('gateH').textContent=h; $('gateP').textContent=p; $('gateGo').hidden=!showOpen; $('gate').hidden=false; }
+function gate(h,p,showOpen){ $('gateH').textContent=h; $('gateP').textContent=p; $('gateGo').hidden=!showOpen; $('gate').hidden=false;
+  /* V235 — Back goes to a page this user may open (a cashier has no Dashboard;
+     index.html used to send him straight back here, so Back never worked). */
+  var u=(BOOT&&BOOT.user)||{}, m=u.modules||[], go='index.html';
+  if(!u.is_admin&&m.indexOf('dashboard')<0){
+    go=[['shift','shift.html'],['sales','sales.html'],['khata','khata.html'],['closing','closing.html']].filter(function(x){return m.indexOf(x[0])>=0}).map(function(x){return x[1]})[0]||'login.html';
+  }
+  $('gateBack').setAttribute('href',go);
+}
 
 /* licence banner (V150) */
 (function(){ try{ if(!window.DBApi)return; var r=DBApi.req('licence-status'); if(!r||!r.ok||!r.licence)return;
@@ -977,4 +985,4 @@ function gate(h,p,showOpen){ $('gateH').textContent=h; $('gateP').textContent=p;
 </body>
 </html>
 
-<!-- build: V233 build 2026-12-13 -->
+<!-- build: V235 build 2026-12-13 -->
