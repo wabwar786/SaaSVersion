@@ -2,6 +2,13 @@
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
     {
+      "build": "V238 build 2026-12-13",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "POS: the last scanned item is on top; the search list opens by itself after 3 letters as a table (item name, code, retail price, in hand); qty changes without a Yes / No box; F5 first asks how the bill is paid (the chosen method is selected); new 80 mm bill print. Fix: Delete pressed in the scan box to rub out text no longer voids a line."
+    },
+    {
       "build": "V237 build 2026-12-13",
       "for": [
         "RETAIL"

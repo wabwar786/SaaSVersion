@@ -22,24 +22,42 @@
     for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (m[r][k]) x.fillRect((k + 1) * s, (r + 1) * s, s, s);
     return '<img class="qr" alt="QR" src="' + c.toDataURL('image/png') + '">';
   }
-  function head(fbr) {
-    var rc = B.receipt || {}, h = '';
+  function head(fbr, title) {
+    var rc = B.receipt || {}, h = '', nm = esc(rc.name || (B.business || {}).name || '');
     if (B.logo) h += '<div class="c"><img class="logo" alt="" src="' + B.logo + '"></div>';
-    h += '<div class="c b big">' + esc(rc.name || (B.business || {}).name || '') + '</div>';
-    if (rc.address) h += '<div class="c">' + esc(rc.address) + '</div>';
-    if (rc.phone) h += '<div class="c">' + esc(rc.phone) + '</div>';
-    if (fbr) h += '<div class="c">NTN ' + esc(rc.ntn || '—') + (B.receipt_strn ? ' · STRN ' + esc(B.receipt_strn) : '') + '</div>';
-    else if (rc.ntn) h += '<div class="c">NTN ' + esc(rc.ntn) + '</div>';
-    if (rc.header) h += '<div class="c">' + esc(rc.header) + '</div>';
+    else h += '<div class="c"><div class="mark">' + nm + '</div></div>';
+    if (B.logo) h += '<div class="c nm">' + nm + '</div>';
+    var sub = [];
+    if (rc.address) sub.push(esc(rc.address));
+    var l2 = [];
+    if (rc.phone) l2.push('Ph ' + esc(rc.phone));
+    if (rc.ntn) l2.push('NTN ' + esc(rc.ntn)); else if (fbr) l2.push('NTN —');
+    if (fbr && B.receipt_strn) l2.push('STRN ' + esc(B.receipt_strn));
+    if (l2.length) sub.push(l2.join(' · '));
+    if (rc.header) sub.push(esc(rc.header));
+    if (sub.length) h += '<div class="c sm">' + sub.join('<br>') + '</div>';
+    if (title) h += '<div class="ttl">' + title + '</div>';
     return h;
   }
-  var CSS = '@page{size:80mm auto;margin:2mm}body{margin:0;font-family:Consolas,"Courier New",monospace;font-size:11.5px;line-height:1.38;color:#000;width:76mm}' +
-    '.c{text-align:center}.r{text-align:right}.b{font-weight:700}.big{font-size:15px}.huge{font-size:19px;font-weight:700}' +
-    '.sep{border-top:1px dashed #000;margin:5px 0}.sep2{border-top:2px solid #000;margin:5px 0}.lr{display:flex;justify-content:space-between;gap:6px}' +
-    '.it{display:grid;grid-template-columns:1fr 34px 54px 66px;gap:2px}.it span:not(:first-child){text-align:right}' +
-    '.logo{max-width:60mm;max-height:24mm;filter:grayscale(1) contrast(1.4);margin-bottom:3px}.qr{width:24mm;height:24mm;image-rendering:pixelated}' +
-    '.stamp{border:2px solid #000;padding:2px 6px;display:inline-block;font-weight:700;letter-spacing:1px;margin:3px 0}.tg{font-size:10px}' +
-    '.tot{font-size:16px;font-weight:700}';
+  /* V238 — cleaner 80 mm layout (sans-serif, item name on its own line, big NET TOTAL) */
+  var CSS = '@page{size:80mm auto;margin:2mm}body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:11.5px;line-height:1.35;color:#000;width:76mm}' +
+    '.c{text-align:center}.r{text-align:right}.b{font-weight:700}.sm{font-size:10.5px;line-height:1.35}' +
+    '.mark{display:inline-block;font-weight:900;font-size:18px;letter-spacing:1px;border:2px solid #000;padding:3px 10px;margin-bottom:4px;max-width:70mm}' +
+    '.nm{font-weight:700;font-size:14px}.logo{max-width:60mm;max-height:24mm;filter:grayscale(1) contrast(1.4);margin-bottom:3px}' +
+    '.ttl{text-align:center;font-weight:800;font-size:12px;letter-spacing:2px;border-top:1px solid #000;border-bottom:1px solid #000;padding:2px 0;margin:6px 0 4px}' +
+    '.billno{text-align:center;font-weight:800;font-size:17px;margin:3px 0}' +
+    '.kv{display:grid;grid-template-columns:1fr 1fr;font-size:10.5px;row-gap:1px}.kv span:nth-child(even){text-align:right}' +
+    '.stamp{border:2px solid #000;padding:1px 6px;display:inline-block;font-weight:700;letter-spacing:1px;margin:3px 0;font-size:11px}' +
+    'table.it{width:100%;border-collapse:collapse;margin-top:5px}table.it th{font-size:9.5px;text-align:left;border-top:1px dashed #000;border-bottom:1px dashed #000;padding:2px 0}' +
+    'table.it th.n,table.it td.n{text-align:right}table.it td{padding:0;vertical-align:top}table.it tr.a td{font-weight:700;padding-top:3px}table.it tr.d td{font-size:10.5px;padding-bottom:2px}' +
+    'table.it tr.rt td{font-style:italic}.sec{font-weight:700;font-size:10.5px;padding-top:4px!important;letter-spacing:1px}' +
+    '.sep{border-top:1px dashed #000;margin:4px 0}.lr{display:flex;justify-content:space-between;gap:6px}.lr span:last-child{font-weight:700}' +
+    '.grand{display:flex;justify-content:space-between;font-weight:800;font-size:18px;border-top:2px solid #000;border-bottom:2px solid #000;padding:3px 0;margin:5px 0}' +
+    '.fbr{display:flex;gap:8px;align-items:center;margin-top:5px}.qr{width:24mm;height:24mm;image-rendering:pixelated}.tg{font-size:9.5px}' +
+    '.ft{text-align:center;font-size:10.5px;margin-top:6px}' +
+    /* closing / khata slips (unchanged layout) */
+    '.big{font-size:15px}.huge{font-size:19px;font-weight:700}.sep2{border-top:2px solid #000;margin:5px 0}.tot{font-size:16px;font-weight:700}' +
+    'div.it{display:grid;grid-template-columns:1fr 34px 54px 66px;gap:2px}div.it span:not(:first-child){text-align:right}';
 
   /* on-screen copy: every rule scoped under .rcx so page styles are not touched */
   function preview(h) {
@@ -71,92 +89,87 @@
     var sale = (s.items || []).filter(function (l) { return l.kind === 'SALE'; });
     var rets = (s.items || []).filter(function (l) { return l.kind === 'RETURN'; });
     var retOnly = rets.length && !sale.length, neg = Number(s.total) < 0;
-    var h = head(fbrOn);
-    if (fbrOn && sale.length && !o.temp) h += '<div class="c b">SALES TAX INVOICE</div>';
-    if (o.temp) h += '<div class="c"><span class="stamp">ESTIMATE · NOT A BILL</span></div>';
+    var title = o.temp ? 'ESTIMATE' : (retOnly ? 'RETURN / REFUND' : (fbrOn ? 'SALES TAX INVOICE' : 'SALE INVOICE'));
+    var h = head(fbrOn, title);
+    if (o.temp) h += '<div class="c"><span class="stamp">NOT A BILL</span></div>';
     if (o.dup) h += '<div class="c"><span class="stamp">DUPLICATE · COPY ' + esc(s.reprint_count || 1) + '</span></div>';
-    if (rets.length) h += '<div class="c"><span class="stamp">' + (retOnly ? 'RETURN / REFUND' : 'SALE + RETURN') + '</span></div>';
-    h += '<div class="sep"></div>';
-    if (!o.temp) h += '<div class="c huge">BILL # ' + esc(s.bill_label) + '</div>';
-    h += lr(esc(s.sold_at || ''), esc(s.counter_name || ''));
-    h += lr('Cashier: ' + esc(s.cashier_name || ''), 'Acc ' + esc(s.account_no || ''));
-    if (fbrOn && B.fbr && B.fbr.pos_id) h += lr('POS ID ' + esc(B.fbr.pos_id), '');
-    h += lr('Customer: ' + esc(String(s.customer_name || 'Walk-in').replace(' Customer', '')), esc(neg ? (s.payment_method === 'CREDIT' ? 'TO KHATA' : 'CASH') : (s.payment_method || 'CASH')));
+    if (rets.length && sale.length) h += '<div class="c"><span class="stamp">SALE + RETURN</span></div>';
+    if (!o.temp) h += '<div class="billno">BILL # ' + esc(s.bill_label) + '</div>';
+    var pay = neg ? (s.payment_method === 'CREDIT' ? 'TO KHATA' : 'CASH') : (s.payment_method === 'MIXED' ? 'CASH + CARD' : (s.payment_method || 'CASH'));
+    var kv = [esc(s.sold_at || ''), esc(s.counter_name || ''), 'Cashier: ' + esc(s.cashier_name || ''), 'Acc ' + esc(s.account_no || '')];
+    if (fbrOn && B.fbr && B.fbr.pos_id) kv.push('', 'POS ID ' + esc(B.fbr.pos_id));
+    kv.push('Customer: ' + esc(String(s.customer_name || 'Walk-in').replace(' Customer', '')), 'Paid: ' + esc(pay));
     if (retOnly) {
       var refs = rets.map(function (l) { return l.ref_bill_no; }).filter(Boolean);
-      if (refs.length) h += lr('Against bill', esc(refs[0]));
+      if (refs.length) kv.push('Against bill', esc(refs[0]));
       var ap = rets.map(function (l) { return l.approved_by; }).filter(Boolean);
-      if (ap.length) h += lr('Approved by', esc(ap[0]) + ' (PIN)');
+      if (ap.length) kv.push('Approved by', esc(ap[0]) + ' (PIN)');
     }
-    h += '<div class="sep"></div><div class="it b"><span>Item</span><span>Qty</span><span>Rate</span><span>Amount</span></div><div class="sep"></div>';
-    var mark = function (l) { return fbrOn ? ' <b>' + (l.tax_type || 'T') + '</b>' : ''; };
+    h += '<div class="kv">' + kv.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>';
     var detail = function (l) {
       var bits = [];
-      if (fbrOn) bits.push(l.tax_type === 'E' ? 'exempt' : (l.tax_rate + '%' + (l.tax_type === 'R' ? ' on MRP' : '')));
+      if (l.code) bits.push(esc(l.code));
+      if (fbrOn) bits.push(l.tax_type === 'E' ? 'E exempt' : ((l.tax_type || 'T') + ' ' + l.tax_rate + '%' + (l.tax_type === 'R' ? ' on MRP' : '')));
       var g = l.qty * l.unit_price;
       if (l.kind === 'SALE' && Number(l.discount) > 0.004 && g > 0) bits.push('disc ' + n0(l.discount / g * 100) + '%');
-      return ' ' + bits.join(' ');
+      if (l.kind === 'RETURN' && l.ref_bill_no && !retOnly) bits.push('from ' + esc(l.ref_bill_no));
+      return bits.join(' · ');
     };
+    h += '<table class="it"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead><tbody>';
     sale.forEach(function (l) {
-      h += '<div>' + esc(l.name) + mark(l) + '</div><div class="it"><span>' + esc(detail(l)) + '</span><span>' + q(l.qty) + '</span><span>' + n0(l.unit_price) + '</span><span>' + n2(l.paid) + '</span></div>';
+      h += '<tr class="a"><td colspan="4">' + esc(l.name) + '</td></tr><tr class="d"><td>' + detail(l) + '</td><td class="n">' + q(l.qty) + '</td><td class="n">' + n0(l.unit_price) + '</td><td class="n">' + n2(l.paid) + '</td></tr>';
     });
     if (rets.length) {
-      if (sale.length) h += '<div class="sep"></div><div class="b">RETURNED</div>';
+      if (sale.length) h += '<tr><td colspan="4" class="sec">RETURNED</td></tr>';
       rets.forEach(function (l) {
-        h += '<div>' + esc(l.name) + mark(l) + '</div><div class="it"><span>' + esc(detail(l)) + '</span><span>-' + q(l.qty) + '</span><span>' + n0(l.unit_price) + '</span><span>-' + n2(l.paid) + '</span></div>';
-        if (!retOnly && l.ref_bill_no) h += '<div class="tg">  from bill ' + esc(l.ref_bill_no) + '</div>';
+        h += '<tr class="a rt"><td colspan="4">' + esc(l.name) + '</td></tr><tr class="d rt"><td>' + detail(l) + '</td><td class="n">-' + q(l.qty) + '</td><td class="n">' + n0(l.unit_price) + '</td><td class="n">-' + n2(l.paid) + '</td></tr>';
       });
     }
-    h += '<div class="sep"></div>';
+    h += '</tbody></table><div class="sep"></div>';
     var units = sale.reduce(function (a, l) { return a + Number(l.qty); }, 0);
+    var stax = sale.reduce(function (a, l) { return a + Number(l.tax); }, 0);
     var fbr = s.fbr || {};
-    if (fbrOn && !retOnly) {
-      /* tax summary by type */
-      var g = {};
-      sale.forEach(function (l) { var k = l.tax_type === 'E' ? 'E 0%' : (l.tax_type + ' ' + l.tax_rate + '%' + (l.tax_type === 'R' ? ' MRP' : ''));
-        g[k] = g[k] || { v: 0, t: 0 }; g[k].v += l.paid - l.tax; g[k].t += l.tax; });
-      h += '<div class="it b"><span>Tax summary</span><span></span><span>Value</span><span>Tax</span></div>';
-      Object.keys(g).forEach(function (k) { h += '<div class="it"><span>' + esc(k) + '</span><span></span><span>' + n2(g[k].v) + '</span><span>' + n2(g[k].t) + '</span></div>'; });
-      h += '<div class="sep"></div>';
-      var stax = sale.reduce(function (a, l) { return a + Number(l.tax); }, 0), sval = sale.reduce(function (a, l) { return a + Number(l.paid) - Number(l.tax); }, 0);
-      h += '<div style="display:flex;gap:8px">' + (fbr.qr ? '<div>' + qrImg(fbr.qr) + '</div>' : '') + '<div style="flex:1">' +
-        lr('Value excl.', n2(sval)) + lr('Sales tax', n2(stax)) + (Number(s.discount) > 0 ? lr('Discount', '-' + n2(s.discount)) : '') +
-        (rets.length ? lr('Return', '-' + n2(s.return_total)) : '') + (Number(s.pos_fee) > 0 ? lr('POS fee', n2(s.pos_fee)) : '') +
-        '<div class="sep"></div>' + lr(neg ? 'REFUND' : 'TOTAL', n2(Math.abs(s.total)), 'tot') + '</div></div>';
-    } else {
-      if (!retOnly) {
-        h += lr('Items / Qty', sale.length + ' / ' + q(units)) + lr('Sub total', n2(s.subtotal));
-        if (Number(s.discount) > 0) h += lr('Discount', '-' + n2(s.discount));
-        h += lr('Tax ' + ((B.price_mode === 'EXCLUSIVE') ? 'added' : 'included'), n2(Math.max(0, sale.reduce(function (a, l) { return a + Number(l.tax); }, 0))));
-        if (rets.length) h += lr('Return', '-' + n2(s.return_total));
-        if (Number(s.pos_fee) > 0) h += lr('POS fee', n2(s.pos_fee));
-      } else {
-        h += lr('Sales tax reversed', '-' + n2(rets.reduce(function (a, l) { return a + Number(l.tax); }, 0)));
+    if (!retOnly) {
+      h += lr('Items / Qty', sale.length + ' / ' + q(units));
+      h += lr('Gross amount', n2(s.subtotal));
+      if (Number(s.discount) > 0) h += lr('Discount', '-' + n2(s.discount));
+      h += lr((fbrOn ? 'Sales tax ' : 'Tax ') + ((B.price_mode === 'EXCLUSIVE') ? '(added)' : '(incl.)'), n2(Math.max(0, stax)));
+      if (rets.length) h += lr('Return', '-' + n2(s.return_total));
+      if (Number(s.pos_fee) > 0) h += lr('POS fee', n2(s.pos_fee));
+      if (fbrOn) {
+        /* tax by type (FBR) */
+        var g = {};
+        sale.forEach(function (l) { var k = l.tax_type === 'E' ? 'E 0%' : (l.tax_type + ' ' + l.tax_rate + '%' + (l.tax_type === 'R' ? ' MRP' : ''));
+          g[k] = g[k] || { v: 0, t: 0 }; g[k].v += l.paid - l.tax; g[k].t += l.tax; });
+        h += '<div class="tg" style="margin-top:2px">' + Object.keys(g).map(function (k) { return esc(k) + ': value ' + n2(g[k].v) + ', tax ' + n2(g[k].t); }).join('<br>') + '</div>';
       }
-      h += '<div class="sep2"></div>' + lr(neg ? 'REFUND' : 'PAYABLE', n2(Math.abs(s.total)), 'tot') + '<div class="sep2"></div>';
+    } else {
+      h += lr('Sales tax reversed', '-' + n2(rets.reduce(function (a, l) { return a + Number(l.tax); }, 0)));
     }
+    h += '<div class="grand"><span>' + (neg ? 'REFUND' : 'NET TOTAL') + '</span><span>' + n0(Math.abs(s.total)) + '</span></div>';
     if (!o.temp) {
       if (neg) h += lr(s.payment_method === 'CREDIT' ? 'Back to khata' : 'Paid in cash', n2(Math.abs(s.total)));
       else if (s.payment_method === 'CREDIT') h += lr('On khata', n2(s.total));
       else {
-        if (Number(s.paid_cash)) h += lr('Cash', n2(s.paid_cash));
+        if (Number(s.paid_cash)) h += lr('Cash received', n2(s.paid_cash));
         if (Number(s.paid_card)) h += lr('Card', n2(s.paid_card));
         h += lr('Change', n2(s.change));
       }
       if (Number(s.discount) > 0 && !neg) h += lr('You saved', n2(s.discount));
     }
     if (fbrOn && !o.temp) {
-      h += '<div class="sep"></div>';
-      if (fbr.invoice_no) h += '<div class="c">FBR Invoice No.</div><div class="c b" style="font-size:12.5px">' + esc(fbr.invoice_no) + '</div>';
-      if (fbr.credit_no) h += '<div class="c">FBR Credit Note No.</div><div class="c b">' + esc(fbr.credit_no) + '</div>' + (retOnly && fbr.credit_qr ? '<div class="c">' + qrImg(fbr.credit_qr) + '</div>' : '');
-      if (!fbr.invoice_no && !fbr.credit_no) h += '<div class="c b">*** FBR: PENDING ***</div><div class="c tg">The FBR service did not reply. The bill is saved and will be sent automatically. A copy with the FBR No. + QR can be printed with F2 (Duplicate).</div>';
-      else h += '<div class="c tg">Verify: scan the QR or use the Tax Asaan app</div>';
+      var qr = retOnly ? fbr.credit_qr : fbr.qr;
+      var txt = '';
+      if (fbr.invoice_no) txt += '<b>FBR Invoice No.</b><br>' + esc(fbr.invoice_no);
+      if (fbr.credit_no) txt += (txt ? '<br>' : '') + '<b>FBR Credit Note No.</b><br>' + esc(fbr.credit_no);
+      if (!fbr.invoice_no && !fbr.credit_no) h += '<div class="sep"></div><div class="c b">*** FBR: PENDING ***</div><div class="c tg">The FBR service did not reply. The bill is saved and will be sent automatically. A copy with the FBR No. + QR can be printed with F2 (Duplicate).</div>';
+      else h += '<div class="fbr">' + (qr ? qrImg(qr) : '') + '<div class="sm">' + txt + '<br>Verify with the Tax Asaan app</div></div>';
     }
-    h += '<div class="sep"></div>';
-    if (neg) h += '<div class="c">Customer sign: ____________</div>';
-    else if (!o.temp) h += '<div class="c">' + esc((B.receipt || {}).footer || 'Thank you · Visit again') + '</div>';
-    if (fbrOn) h += '<div class="c tg">T = taxable · R = 3rd schedule (tax on printed retail price) · E = exempt</div>';
-    h += '<div class="c tg" style="margin-top:3px">' + esc(s.bill_no || '') + ' · ' + esc(String(B.build || '').split(' ')[0]) + '</div>';
+    h += '<div class="ft">';
+    if (neg) h += 'Customer sign: ____________<br>';
+    else if (!o.temp) h += esc((B.receipt || {}).footer || 'Thank you · Visit again') + '<br>';
+    if (fbrOn) h += '<span class="tg">T taxable · R on printed retail price · E exempt</span><br>';
+    h += '<span class="tg">' + esc(s.bill_no || '') + ' · ' + esc(String(B.build || '').split(' ')[0]) + '</span></div>';
     return h;
   }
 
@@ -215,4 +228,4 @@
   };
 })();
 
-// build: V232 build 2026-12-13
+// build: V238 build 2026-12-13
