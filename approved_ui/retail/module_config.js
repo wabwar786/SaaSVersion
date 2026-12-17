@@ -606,28 +606,37 @@
     printers: {
       key: 'printers', title: 'Printers & Devices', storeKey: 'printers',
       recordName: 'Printer', addLabel: '+ New printer',
-      note: 'The receipt printer and cash drawer share one cable \u2014 the drawer opens from the printer kick command. The label printer is separate (TSPL/ZPL).',
-      listTitle: 'Connected devices', listSub: 'Printer and drawer per counter',
-      searchPlaceholder: 'Search printer', searchFields: ['name', 'model', 'connection'], emptyIcon: '\u2399',
+      /* V239 — the fields now match what the server keeps (before, the form sent
+         Model / Connection / Assigned to, the server wanted an IP or a Windows
+         printer name, and every save failed). The POS prints the bill on the
+         Receipt printer of its counter (Counter = the counter name or code), or
+         on the Default receipt printer. */
+      note: 'Bill printing: on the shop PC the bill goes straight to the Receipt printer of the counter (network IP, or the Windows share name of a USB printer). On the cloud the browser print box is used, in this paper size. Cash drawer opens from the printer.',
+      listTitle: 'Printers', listSub: 'Receipt printer per counter · label printer',
+      searchPlaceholder: 'Search printer', searchFields: ['name', 'location', 'ip', 'winname'], emptyIcon: '\u2399',
       kpis: [
-        { label: 'Devices', calc: function (r) { return r.length; } },
-        { label: 'Online', tone: 'ok', calc: function (r, M) { return M.count(r, 'status', 'Online'); } },
-        { label: 'Label printers', tone: 'info', calc: function (r, M) { return M.count(r, 'type', 'Label'); } }
+        { label: 'Printers', calc: function (r) { return r.length; } },
+        { label: 'Receipt', tone: 'ok', calc: function (r, M) { return M.count(r, 'type', 'Receipt Printer'); } },
+        { label: 'Label', tone: 'info', calc: function (r, M) { return M.count(r, 'type', 'Label Printer'); } }
       ],
       columns: [
-        { label: 'Device', field: 'name', sub: 'model' },
-        { label: 'Type', field: 'type', format: 'tag', tags: { Receipt: 'ok', Label: 'info' } },
-        { label: 'Connection', field: 'connection' },
-        { label: 'Assigned to', field: 'assigned_to' },
-        { label: 'Status', field: 'status', format: 'tag', tags: { Online: 'ok', Offline: 'danger' } }
+        { label: 'Printer', field: 'name', sub: 'location' },
+        { label: 'Type', field: 'type', format: 'tag', tags: { 'Receipt Printer': 'ok', 'Label Printer': 'info' } },
+        { label: 'Network IP', field: 'ip' },
+        { label: 'USB (Windows name)', field: 'winname' },
+        { label: 'Paper', field: 'paper' },
+        { label: 'Default', field: 'default' },
+        { label: 'Status', field: 'status', format: 'tag', tags: { Active: 'ok', Inactive: 'danger' } }
       ],
       fields: [
-        { key: 'name', label: 'Device name', type: 'text', required: true, full: true },
-        { key: 'model', label: 'Model', type: 'text', placeholder: 'Epson TM-T88' },
-        { key: 'type', label: 'Type', type: 'select', options: ['Receipt', 'Label'] },
-        { key: 'connection', label: 'Connection', type: 'select', options: ['USB', 'Network (IP)', 'Bluetooth', 'Serial'] },
-        { key: 'assigned_to', label: 'Assigned to', type: 'text', placeholder: 'Counter 1' },
-        { key: 'status', label: 'Status', type: 'select', options: ['Online', 'Offline'], default: 'Online' }
+        { key: 'name', label: 'Printer name', type: 'text', required: true, full: true, placeholder: 'Counter 1 printer' },
+        { key: 'type', label: 'Type', type: 'select', options: ['Receipt Printer', 'Label Printer'], default: 'Receipt Printer' },
+        { key: 'location', label: 'Counter', type: 'text', placeholder: 'Counter 1 (or C1)' },
+        { key: 'ip', label: 'Network IP', type: 'text', placeholder: '192.168.1.20' },
+        { key: 'winname', label: 'USB printer (Windows share name)', type: 'text', placeholder: 'POS80' },
+        { key: 'paper', label: 'Paper', type: 'select', options: ['80', '58'], default: '80' },
+        { key: 'default', label: 'Default receipt printer', type: 'select', options: ['No', 'Yes'], default: 'No' },
+        { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Inactive'], default: 'Active' }
       ]
     },
 
@@ -737,4 +746,4 @@
   };
 })();
 
-// build: V234 build 2026-12-13
+// build: V239 build 2026-12-16

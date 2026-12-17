@@ -2,6 +2,13 @@
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
     {
+      "build": "V239 build 2026-12-16",
+      "for": [
+        "RETAIL"
+      ],
+      "note": "Audit fixes: Purchase Return without a bill can no longer take stock or the supplier balance below zero (qty limited to what was bought from that supplier less returns, and to the stock in hand). Printers & Devices now saves (fields match the server) and the POS prints the bill straight on the counter's receipt printer on the shop PC (network IP or USB share), 58 / 80 mm paper; on the cloud the print box uses the same paper size."
+    },
+    {
       "build": "V238 build 2026-12-13",
       "for": [
         "RETAIL"

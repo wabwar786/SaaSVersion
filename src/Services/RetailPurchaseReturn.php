@@ -176,6 +176,20 @@ final class RetailPurchaseReturn
                 $want[$pid] = ($want[$pid] ?? 0) + $c['qty'];
                 if ($want[$pid] > $left[$pid]['left'] + 0.0001)
                     throw new \RuntimeException($prod['name'].': only '.(float)$left[$pid]['left'].' can be returned on this bill (bought '.(float)$left[$pid]['bought'].')');
+            } else {
+                /* V239 — no bill chosen: before, any qty of any item could be returned, so
+                   stock and the supplier balance went below zero (audit: stock -2, balance -300).
+                   Now the qty may not be more than (a) what was bought from THIS supplier
+                   less what was already returned to him, and (b) the stock in hand. */
+                $want[$pid] = ($want[$pid] ?? 0) + $c['qty'];
+                $cap = self::supplierLeft($p, $sup, $pid, $id);
+                if ($want[$pid] > $cap + 0.0001)
+                    throw new \RuntimeException($prod['name'].': only '.self::q($cap).' can be returned to '.$supName.' (bought from this supplier, less returns)');
+                $sq2 = $p->prepare("SELECT stock_qty FROM rtl_products WHERE id=? AND tenant_id=? FOR UPDATE");
+                $sq2->execute([$pid, $tid]);
+                $have = (float)$sq2->fetchColumn();
+                if ($want[$pid] > $have + 0.0001)
+                    throw new \RuntimeException($prod['name'].': only '.self::q(\max(0, $have)).' in stock; cannot return '.self::q($want[$pid]));
             }
             $lines[] = $c + ['product_id' => $pid, 'name' => (string)$prod['name'],
                 'barcode' => \substr(\trim((string)($l['barcode'] ?? '')), 0, 40),
@@ -196,6 +210,19 @@ final class RetailPurchaseReturn
                  'note' => \substr(\trim((string)($d['note'] ?? '')), 0, 255)];
         return [$head, $lines, $T];
     }
+
+    /** V239 — qty of an item bought from a supplier (posted purchases) less posted returns to him (this draft not counted). */
+    private static function supplierLeft(PDO $p, string $sup, string $pid, string $exceptDoc): float
+    {
+        $q = $p->prepare("SELECT COALESCE(SUM(CASE WHEN d.doc_type='GRN' THEN l.qty ELSE -l.qty END),0)
+                            FROM rtl_doc_lines l JOIN rtl_docs d ON d.id=l.doc_id AND d.tenant_id=l.tenant_id
+                           WHERE l.tenant_id=? AND l.product_id=? AND d.supplier_id=? AND d.status='POSTED'
+                             AND d.doc_type IN ('GRN','PRET') AND d.deleted_at IS NULL AND l.deleted_at IS NULL AND d.id<>?");
+        $q->execute([tenant_id(), $pid, $sup, $exceptDoc ?: '-']);
+        return \max(0.0, \round((float)$q->fetchColumn(), 3));
+    }
+
+    private static function q(float $v): string { return \rtrim(\rtrim(\number_format($v, 3, '.', ''), '0'), '.'); }
 
     private static function nextNo(PDO $p): string
     {
@@ -305,4 +332,4 @@ final class RetailPurchaseReturn
     }
 }
 
-// build: V218 build 2026-11-30
+// build: V239 build 2026-12-16

@@ -194,6 +194,62 @@ final class RetailCounter
     public static function schemaErrors(): array { return self::$errors; }
     private static array $errors = [];
 
+    /* ============================ bill printer (V239) ============================ */
+
+    /**
+     * The receipt printer of a counter: a Receipt printer whose "Counter" is this
+     * counter's name or code; else the Bill printer of Printer settings; else the
+     * Default receipt printer. Shared `printers` table, read only.
+     */
+    public static function billPrinter(?array $counter): ?array
+    {
+        $p = DB::pdo();
+        $rows = $p->prepare("SELECT id,name,connection_type,ip_address,port_no,windows_name,paper_width_mm,station_code,is_default
+                               FROM printers WHERE tenant_id=? AND site_id=? AND deleted_at IS NULL AND is_active=1
+                                AND UPPER(printer_type)='RECEIPT' ORDER BY is_default DESC, name");
+        $rows->execute([tenant_id(), site_id()]);
+        $all = $rows->fetchAll(PDO::FETCH_ASSOC);
+        if (!$all) return null;
+        if ($counter) {
+            $keys = \array_filter([\strtolower(\trim((string)($counter['name'] ?? ''))), \strtolower(\trim((string)($counter['code'] ?? '')))]);
+            foreach ($all as $r) if (\in_array(\strtolower(\trim((string)$r['station_code'])), $keys, true)) return $r;
+        }
+        try {
+            $set = \Aio\Services\PrinterService::printSettings();
+            foreach ($all as $r) if ($r['id'] === ($set['bill_printer'] ?? '')) return $r;
+        } catch (\Throwable $e) { }
+        foreach ($all as $r) if ((int)$r['is_default'] === 1) return $r;
+        return \count($all) === 1 ? $all[0] : null;
+    }
+
+    /** What the POS needs to know about its printer (no address is sent to the browser). */
+    public static function printerInfo(?array $counter): array
+    {
+        $pr = self::billPrinter($counter);
+        if (!$pr) return ['name' => '', 'paper' => 80, 'direct' => false];
+        $addr = \trim((string)$pr['ip_address']) !== '' || \trim((string)$pr['windows_name']) !== '';
+        return ['name' => (string)$pr['name'], 'paper' => (int)$pr['paper_width_mm'] <= 58 ? 58 : 80,
+                'direct' => $addr && \Aio\Services\PrinterService::canDirect()];
+    }
+
+    /** Send the bill (simple ESC/POS lines) to the counter's receipt printer. */
+    public static function printBill(?array $counter, array $lines, int $copies, string $ref): array
+    {
+        $pr = self::billPrinter($counter);
+        if (!$pr) return ['printed' => false, 'message' => 'No receipt printer set for this counter (Printers & Devices)'];
+        if (!\Aio\Services\PrinterService::canDirect()) return ['printed' => false, 'message' => 'Direct printing works on the shop PC'];
+        $bytes = \str_repeat(\Aio\Services\PrinterService::escpos($lines, (int)$pr['paper_width_mm'] <= 58 ? 58 : 80), \max(1, \min(3, $copies)));
+        [$ok, $msg] = \Aio\Services\PrinterService::deliver($pr, $bytes);
+        try {
+            DB::pdo()->prepare("INSERT INTO printer_jobs(id,tenant_id,site_id,printer_id,job_type,reference_type,reference_id,payload_text,status,printed_at,last_error)
+                                VALUES(?,?,?,?,'BILL','RETAIL_BILL',?,?,?,NOW(6),?)")
+              ->execute([\uuid(), tenant_id(), site_id(), $pr['id'], $ref ?: null,
+                         \mb_substr(\implode("\n", \array_map(fn($l) => isset($l['lr']) ? \implode('  ', (array)$l['lr']) : (string)($l['t'] ?? ''), $lines)), 0, 4000),
+                         $ok ? 'PRINTED' : 'FAILED', \mb_substr($msg, 0, 250)]);
+        } catch (\Throwable $e) { }
+        return ['printed' => $ok, 'printer' => (string)$pr['name'], 'message' => $msg];
+    }
+
     /* ============================ roles ============================ */
 
     /** A user with the Cashier role. Only cashiers open accounts and sell. */
@@ -485,4 +541,4 @@ final class RetailCounter
     }
 }
 
-// build: V237 build 2026-12-13
+// build: V239 build 2026-12-16

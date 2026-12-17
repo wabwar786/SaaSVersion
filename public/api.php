@@ -4502,6 +4502,7 @@ case 'retail-boot':
   $__try('counters_v2',fn()=>\Aio\Services\RetailCounter::list());
   $__try('fbr',function(){$fc=FiscalService::settings();return ['on'=>!empty($fc['enabled']),'pos_id'=>(string)($fc['pos_id']??''),'pos_fee'=>(!empty($fc['enabled'])&&strcasecmp((string)($fc['pos_fee']??'Off'),'On')===0)];});
   $__try('price_mode',fn()=>\Aio\Services\TaxMode::current());
+  $__try('printer',function()use($cur){ $c=null; if($cur&&!empty($cur['counter_id'])){ $c=\Aio\Services\RetailCounter::get((string)$cur['counter_id']); } return \Aio\Services\RetailCounter::printerInfo($c); });   /* V239 */
   $v231['denoms']=\Aio\Services\RetailShift::DENOMS;
   $v231['acct_tag']=(string)cfg('app.role')==='cloud'?'W':'';
   $__try('logo',function(){$lq=DB::pdo()->prepare("SELECT logo_url FROM tenants WHERE id=?");$lq->execute([tenant_id()]);return (string)($lq->fetchColumn()?:'');});
@@ -4759,6 +4760,17 @@ case 'rsec-get':
 case 'rsec-save':
   needLogin(); needRetail(); csrf_json();
   try{ ok(['security'=>\Aio\Services\RetailCounter::saveSecurity(body())]); }catch(Throwable $e){ fail(retailMsg($e)); }
+
+/* V239 — print the bill on the counter's receipt printer (shop PC). The cloud
+   answers printed:false and the POS uses the browser print box. */
+case 'rprint-bill':
+  needLogin(); needRetail(); needRetailModule('rpos'); if(($_SERVER['REQUEST_METHOD']??'GET')!=='POST')fail('Use POST for this action.',405); csrf_json();
+  $d=body();
+  $lines=array_slice(array_values(array_filter((array)($d['lines']??[]),'is_array')),0,400);
+  foreach($lines as &$__l){ foreach(['t','qr'] as $__k) if(isset($__l[$__k])) $__l[$__k]=mb_substr((string)$__l[$__k],0,300);
+    if(isset($__l['lr'])) $__l['lr']=[mb_substr((string)($__l['lr'][0]??''),0,200),mb_substr((string)($__l['lr'][1]??''),0,40)]; } unset($__l);
+  $__cur=\Aio\Services\RetailShift::current(); $__c=($__cur&&!empty($__cur['counter_id']))?\Aio\Services\RetailCounter::get((string)$__cur['counter_id']):null;
+  try{ ok(\Aio\Services\RetailCounter::printBill($__c,$lines,(int)($d['copies']??1),(string)($d['ref']??''))); }catch(Throwable $e){ fail(retailMsg($e)); }
 
 case 'rpos-pin':
   needLogin(); needRetail(); needRetailModule('rpos'); csrf_json();
@@ -5196,4 +5208,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V236 build 2026-12-13
+// build: V239 build 2026-12-16
