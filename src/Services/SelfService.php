@@ -222,6 +222,7 @@ final class SelfService
                 $out['due_invoice'] = (string)$i['invoice_no'];
                 $out['due_on']      = (string)($i['due_on'] ?? '');
                 $out['due_link']    = InvoiceService::link(['public_token' => (string)$i['public_token']]);
+                $out['due_pdf']     = InvoiceService::pdfLink(['public_token' => (string)$i['public_token']]);   /* V240 */
             }
         } catch (\Throwable $e) {}
 
@@ -387,4 +388,4 @@ final class SelfService
     }
 }
 
-// build: V224 build 2026-12-08
+// build: V240 build 2026-12-20

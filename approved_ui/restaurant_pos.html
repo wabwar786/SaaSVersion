@@ -3987,6 +3987,13 @@ function showReport(rep,transferred){
   function repPdf(part){
     var sid=rep&&(rep.shift_id||rep.id);
     if(!sid){ printNode(ov.querySelector('#repBody')); return; }
+    /* V240 — shop PC par report seedha bill printer par (ESC/POS) — aakhir
+       mein kagaz kat jata hai. PDF thermal driver ke lambe roll par jati thi
+       aur printer khali kagaz nikalta rehta tha. Printer na ho (cloud / set
+       nahi / band) to pehle jaisi PDF. */
+    var d=api('shiftmgr-report-print',{id:sid,part:part||''});
+    if(d&&d.ok&&d.printed){ toast((part==='sale'?'Sale report':'Closing sheet')+' printed on '+d.printer); return; }
+    if(d&&d.ok&&d.direct&&!d.printed) toast((d.message||'Printer not reachable')+' \u2014 opening the PDF instead');
     window.open('/api.php?action=shiftmgr-report-pdf&id='+encodeURIComponent(sid)
                 +(part?('&part='+part):''),'_blank');
   }
@@ -4274,4 +4281,4 @@ boot();
 <script src="/item_dialog.js?b=v220"></script>
 </body>
 </html>
-<!-- build: V226 build 2026-12-09 -->
+<!-- build: V240 build 2026-12-20 -->

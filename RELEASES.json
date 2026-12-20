@@ -2,6 +2,13 @@
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
     {
+      "build": "V240 build 2026-12-20",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Restaurant fixes: (1) Activate / invoice page 'Download PDF' now downloads a real PDF invoice (no login needed, from the invoice link). (2) Shop PC (local) now expires with the licence: the licence sync was refused by the CSRF check, so the PC never learned the expiry date. (3) Closing sheet and sale report print straight on the bill printer on the shop PC (ESC/POS with paper cut) - the PDF went to the thermal driver's long roll and kept feeding blank paper; cloud keeps the PDF. (4) Items with 'Kitchen print (KOT): No' are no longer printed in the kitchen when a bill is paid without pressing KOT. (5) Closing a shift no longer shows 'There is no active transaction' (refund table check ran inside the transaction)."
+    },
+    {
       "build": "V239 build 2026-12-16",
       "for": [
         "RETAIL"

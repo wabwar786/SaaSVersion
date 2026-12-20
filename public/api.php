@@ -446,7 +446,11 @@ try{$a=$_GET['action']??'';/* `app-order` yahan is liye hai ke customer ka koi s
    hai — yahan login hai hi nahi, is liye bachane ko kuch nahi. Is ki
    apni hifazat alag hai: qeematein server se aati hain (jo app bheje
    usay nahi maana jata), aur ek phone se ek minute mein 3 order. */
-if($_SERVER['REQUEST_METHOD']==='POST' && !in_array($a,['login','signup','setup','sync-push','sync-pull','sync-push-bulk','sync-pull-bulk','sync-schema','sync-ping','sa-login','app-order'],true))csrf_json();
+/* V240 — 'sync-licence' added: the shop PC asks the cloud for its licence after every
+   sync (protected by the sync token, like the other sync-* calls). It was missing here,
+   the cloud answered 403 (CSRF), the shop PC never got its expiry date and the local
+   software never expired. */
+if($_SERVER['REQUEST_METHOD']==='POST' && !in_array($a,['login','signup','setup','sync-push','sync-pull','sync-push-bulk','sync-pull-bulk','sync-schema','sync-ping','sync-licence','sa-login','app-order'],true))csrf_json();
 
 /* ============================================================
    V151 — EXPIRY KA GATE, API PAR.
@@ -467,7 +471,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && !in_array($a,['login','signup','setup'
    ============================================================ */
 $licenceOpen=['csrf-token','login','logout','current-user','about','licence-status',
               'payment-info','activation-request','my-activation','my-invoices',
-              'licence-key-apply','invoice-public','app-order','qr','brand',
+              'licence-key-apply','invoice-public','invoice-pdf','app-order','qr','brand',
               'sync-push','sync-pull','sync-push-bulk','sync-pull-bulk','sync-schema','sync-ping'];
 if(!in_array($a,$licenceOpen,true) && strpos($a,'sa-')!==0 && Auth::user()){
   try{
@@ -748,6 +752,21 @@ case 'invoice-public':
  unset($inv['created_by'],$inv['payment_id']);
  ok(['invoice'=>$inv,'vendor'=>\Aio\Services\Licence::VENDOR,'billing'=>$b]);
 
+/* V240 — a real PDF file of the invoice (same token rule as invoice-public; no login,
+   because the customer often opens it after the software has expired). Before,
+   "Download PDF" only opened the print box and nothing was downloaded. */
+case 'invoice-pdf':
+ $inv=\Aio\Services\InvoiceService::byToken((string)($_GET['t']??''));
+ if(!$inv){ http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); echo 'This invoice link is not valid.'; exit; }
+ try{$cq=DB::pdo()->prepare("SELECT owner_email,contact_phone FROM tenants WHERE id=?");$cq->execute([$inv['tenant_id']]);
+   $c=$cq->fetch(PDO::FETCH_ASSOC)?:[];$inv['to_email']=(string)($c['owner_email']??'');$inv['to_phone']=(string)($c['contact_phone']??'');}catch(Throwable $e){}
+ $__pdf=\Aio\Services\InvoicePdf::render($inv,\Aio\Services\Licence::VENDOR,\Aio\Services\PlatformSetting::all('billing'));
+ $__fn=preg_replace('/[^A-Za-z0-9_-]/','_',(string)$inv['invoice_no']).'.pdf';
+ header('Content-Type: application/pdf');
+ header('Content-Disposition: '.(!empty($_GET['inline'])?'inline':'attachment').'; filename="'.$__fn.'"');
+ header('Content-Length: '.strlen($__pdf)); header('Cache-Control: private, no-store');
+ echo $__pdf; exit;
+
 /* Customer apne invoices khud dekh sake — Activate screen par. */
 case 'my-invoices':needLogin();
  /* V153 — `download`: wahi link magar `&print=1` ke saath. Us se safha
@@ -763,7 +782,7 @@ case 'my-invoices':needLogin();
      'period_to'=>$r['period_to'],'total'=>$r['total'],'currency'=>$r['currency'],
      'status'=>$r['status'],'overdue'=>$r['overdue'],
      'issued_on'=>$r['issued_on'],'due_on'=>$r['due_on'],
-     'link'=>$lnk,'download'=>$lnk.'&print=1'];
+     'link'=>$lnk,'download'=>\Aio\Services\InvoiceService::pdfLink($r)];   /* V240 — a real PDF file */
  }
  ok(['rows'=>$out]);
 
@@ -1544,6 +1563,26 @@ case 'print-test-role':needLogin();
    ok(['printed'=>$okp,'message'=>$msg]); }
  $r=PrinterService::printLines($role==='PREBILL'?'PREBILL':'BILL',[['t'=>'TEST - '.($role==='PREBILL'?'PRE-BILL':'BILL').' PRINTER','a'=>'C','b'=>1,'h'=>1],['t'=>date('d-m-Y h:i A'),'a'=>'C'],['sep'=>1],['lr'=>['1 x Test item','100']],['sep'=>1]],1,'TEST');
  if(empty($r['direct']))fail($r['message']); ok($r);
+case 'shiftmgr-report-print':needLogin();
+ /* V240 — closing sheet / sale report seedha counter ke BILL printer par
+    (ESC/POS, aakhir mein kagaz kat jata hai). Dekhen BillTemplate::
+    shiftReportLines(). Printer na mile (cloud / set nahi / band) to jawab
+    `printed:false` — POS phir pehle wali PDF kholta hai. */
+ if(!Auth::canModule('shift')&&!Auth::canModule('pos'))fail('Permission denied',403);
+ $d=body(); $sid=(string)($d['id']??'');
+ if(!Scope::ownsShift($sid))fail('You can only print your own shift reports.',403);
+ $part=strtolower(trim((string)($d['part']??'all'))); if(!in_array($part,['sale','cash'],true))$part='all';
+ $pr=PrinterService::printerFor('BILL');
+ if(!$pr||!PrinterService::canDirect()){ ok(['direct'=>false,'printed'=>false,'reason'=>$pr?'CLOUD':'NO_PRINTER']); }
+ try{$r=OpsService::shiftReport($sid);}catch(Throwable $e){fail($e->getMessage());}
+ $st=SettingsService::get();
+ $ctx=['site'=>$st['branch_name']??'','business'=>$st['business_name']??'','address'=>$st['address']??'',
+       'phone'=>$st['phone']??'','ntn'=>$st['ntn']??'','header'=>'','footer'=>'',
+       'currency'=>$st['currency']??'PKR','fbr_no'=>'','fbr_pending'=>false];
+ $lines=BillTemplate::shiftReportLines($r,$ctx,$part,(int)($pr['paper_width_mm']??80)?:80,($d['dup']??'')==='1');
+ Audit::log('CLOSING_PRINT','shift',['id'=>$sid,'part'=>$part]);
+ ok(PrinterService::printLines('BILL',$lines,1,'SHIFT-'.$r['shift'].'-'.$part));
+
 case 'print-direct':needLogin();if(!Auth::canModule('pos'))fail('Access denied.',403);
  $d=body(); $role=strtoupper((string)($d['role']??'BILL')); if(!in_array($role,['BILL','PREBILL'],true))$role='BILL';
  $lines=array_slice(array_values(array_filter((array)($d['lines']??[]),'is_array')),0,400);
@@ -5208,4 +5247,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V239 build 2026-12-16
+// build: V240 build 2026-12-20

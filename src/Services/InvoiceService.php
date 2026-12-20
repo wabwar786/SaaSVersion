@@ -324,6 +324,13 @@ final class InvoiceService
         return $base.'/invoice.html?t='.$inv['public_token'];
     }
 
+    /** V240 — direct PDF download of the invoice (no print box). */
+    public static function pdfLink(array $inv): string
+    {
+        $base = \preg_replace('#/invoice\.html\?t=.*$#', '', self::link($inv));
+        return $base.'/api.php?action=invoice-pdf&t='.$inv['public_token'];
+    }
+
     /** WhatsApp ka tayyar paighaam. */
     public static function waMessage(array $inv, bool $paid = false): string
     {
@@ -517,4 +524,4 @@ final class InvoiceService
     }
 }
 
-// build: V224 build 2026-12-08
+// build: V240 build 2026-12-20

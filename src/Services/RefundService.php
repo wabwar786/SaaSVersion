@@ -28,6 +28,18 @@ final class RefundService
     {
         if (self::$ready) return;
         $p = DB::pdo();
+        /* V240 — "CREATE TABLE IF NOT EXISTS" MySQL mein table pehle se ho
+           tab bhi chalu transaction ko khamoshi se COMMIT kar deta hai.
+           Shift band karte waqt yeh report ke andar (transaction ke beech)
+           chalta tha: account band ho jata, magar aakhri commit par
+           "There is no active transaction" aata aur POS ko report nahi
+           milti. Ab tables mojood hon to koi DDL nahi chalta. */
+        try {
+            $q = $p->query("SELECT COUNT(*) FROM information_schema.TABLES
+                             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('order_refunds','order_refund_items')");
+            if ((int)$q->fetchColumn() === 2) { self::$ready = true; return; }
+        } catch (\Throwable $e) {}
+        if ($p->inTransaction()) return;   /* DDL transaction ke beech kabhi nahi */
         $p->exec("CREATE TABLE IF NOT EXISTS order_refunds (
             id char(36) NOT NULL PRIMARY KEY,
             tenant_id char(36) NOT NULL,
@@ -378,4 +390,4 @@ final class RefundService
     }
 }
 
-// build: V226 build 2026-12-09
+// build: V240 build 2026-12-20

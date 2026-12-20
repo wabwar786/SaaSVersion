@@ -335,6 +335,44 @@ final class BillTemplate
     /**
      * @param bool $dup Dobara nikali ja rahi parchi — upar DUPLICATE ka band.
      */
+    /* ============================================================
+       V240 — CLOSING SHEET / SALE REPORT SEEDHA PRINTER PAR (ESC/POS).
+
+       Shikayat: closing sheet chhapne ke baad printer khali kagaz
+       nikalta rehta tha, band karna parta tha. Wajah: parchi PDF thi,
+       Chrome ke PDF viewer se thermal driver ke lambe roll paper (jaise
+       80 x 3276 mm) par jati thi — PDF mein "cut" ka hukm hota hi nahi,
+       to printer page ki poori lambai tak kagaz bahata rehta tha.
+       Bill par yeh masla nahi tha kyun ke bill ESC/POS se jata hai, jis
+       ke aakhir mein kagaz kaatne ka hukm hai.
+
+       Ab wahi report usi printer ki chaurai (80 mm = 48, 58 mm = 32
+       harf) par banti hai aur ESC/POS lines ban kar jati hai. Matn,
+       tarteeb aur hisaab wahi `shiftReport()` ka — sirf kagaz ka
+       raasta badla. Aakhir mein `escpos()` kagaz kaat deta hai.
+       ============================================================ */
+    public static function shiftReportLines(array $r, array $ctx, string $part = 'all',
+                                            int $paperMm = 80, bool $dup = false): array
+    {
+        /* Pdf::cols(sz, 226, mg): 7 / 12 -> 48 harf, 11 / 7 -> 32 harf */
+        [$sz, $mg] = $paperMm <= 58 ? [11, 7.0] : [7, 12.0];
+        $src = self::shiftReport($r, $ctx, $part, $sz, $mg, $dup);
+        $out = [];
+        foreach ($src as $ln) {
+            $k = (string)($ln[0] ?? '');
+            if ($k === '@band') { $out[] = ['t' => '*** ' . trim((string)($ln[1] ?? '') . ' ' . (string)($ln[2] ?? '')) . ' ***', 'a' => 'C', 'b' => 1]; continue; }
+            if ($k !== '' && $k[0] === '@') continue;          /* PDF-only shakal */
+            $t = (string)$k; $st = (string)($ln[1] ?? 'l'); $size = (int)($ln[2] ?? $sz);
+            if ($t !== '' && preg_match('/^([-=])\1+$/', $t)) { $out[] = ['sep' => 1]; continue; }
+            $l = ['t' => $t, 'a' => str_contains($st, 'c') ? 'C' : (str_contains($st, 'r') ? 'R' : 'L')];
+            if (str_contains($st, 'b')) $l['b'] = 1;
+            if ($size >= (int)round($sz * 1.4) && $t !== '' && strlen($t) <= 24) $l['h'] = 1;   /* sirf bari heading */
+            $out[] = $l;
+        }
+        self::$sz = self::SZ; self::$mg = 12.0;
+        return $out;
+    }
+
     public static function shiftReport(array $r, array $ctx, string $part = 'all',
                                        int $sz = 11, float $margin = 4.0,
                                        bool $dup = false): array
@@ -870,4 +908,4 @@ final class BillTemplate
 
 }
 
-// build: V163 build 2026-10-25
+// build: V240 build 2026-12-20

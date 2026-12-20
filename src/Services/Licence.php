@@ -88,7 +88,18 @@ final class Licence
         $keep = ['expiry_date' => (string)($lic['expiry_date'] ?? ''),
                  'tenant_status' => (string)($lic['tenant_status'] ?? ''),
                  'business' => (string)($lic['business'] ?? '')];
+        /* V240 — sirf badla hua likho. Har sync par wahi teen rows dobara
+           likhi jati thin; un ka updated_at badalta aur agli sync unhen
+           phir cloud bhejti (har pass par 3 rows, bila wajah). */
+        $old = [];
+        try {
+            $q = DB::pdo()->prepare("SELECT setting_key AS k, value_json AS v FROM site_settings
+                                      WHERE site_id=? AND setting_group='licence'");
+            $q->execute([site_id()]);
+            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $old[(string)$r['k']] = (string)$r['v'];
+        } catch (\Throwable $e) {}
         foreach ($keep as $k => $v) {
+            if (isset($old[$k]) && $old[$k] === \json_encode($v, JSON_UNESCAPED_UNICODE)) continue;
             /* V148: apni SQL hata di — SiteSetting hi ek jagah hai
                (derive kiya hua id, warna sync row reject kar deta hai). */
             try { SiteSetting::put('licence', $k, $v); }
@@ -136,4 +147,4 @@ final class Licence
     }
 }
 
-// build: V153 build 2026-10-12
+// build: V240 build 2026-12-20

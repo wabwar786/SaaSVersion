@@ -106,7 +106,7 @@
             +'<td>'+tag+'</td>'
             +'<td class="num" style="white-space:nowrap">'
               +'<a class="btn sm" href="'+esc(x.link)+'" target="_blank" rel="noopener">Open</a> '
-              +'<a class="btn sm primary" href="'+esc(x.download||x.link)+'" target="_blank" '
+              +'<a class="btn sm primary" href="'+esc(x.download||x.link)+'" download '
               +'rel="noopener">PDF</a></td></tr>';
         }).join('')
       +'</tbody></table></div></div></section>';
@@ -182,7 +182,8 @@
         + (pay.due_link
             ? ('<div style="display:flex;gap:8px;flex-wrap:wrap">'
                + '<a class="btn" href="' + esc(pay.due_link) + '" target="_blank" rel="noopener">Open invoice</a>'
-               + '<a class="btn" href="' + esc(pay.due_link) + '&print=1" target="_blank" '
+               /* V240 — a real PDF file (before: only the print box opened) */
+               + '<a class="btn" href="' + esc(pay.due_pdf || (pay.due_link + '&print=1')) + '" download '
                + 'rel="noopener">Download PDF</a></div>')
             : '')
         + '</div></section>';
@@ -295,4 +296,4 @@
 </body>
 </html>
 
-<!-- build: V153 build 2026-10-12 -->
+<!-- build: V240 build 2026-12-20 -->
