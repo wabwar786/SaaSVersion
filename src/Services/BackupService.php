@@ -211,6 +211,18 @@ final class BackupService
             throw new \RuntimeException('That backup has no data in it.');
         }
 
+        /* V241 — DOOSRE BUSINESS KI FILE YAHAN RESTORE NAHI HOTI.
+           Pehle yeh pehle is business ka data MITA deta tha, phir doosre
+           business ki rows (unhi ki ids ke saath) daalne ki koshish karta —
+           jo pehle se mojood thin, is liye "INSERT IGNORE" chupchap kuch nahi
+           daalta. Nateeja: users samait data gaya, kuch nahi aaya, aur
+           message phir bhi "Restored 170 records". */
+        $fileBiz = (string)($d['business']['id'] ?? '');
+        if ($fileBiz !== '' && $fileBiz !== tenant_id()) {
+            throw new \RuntimeException('This backup belongs to "' . (string)($d['business']['name'] ?? 'another business')
+                . '", not to this business. Nothing was changed. To copy its menu and setup here, ask the Super Admin to use Copy data.');
+        }
+
         $me = (string)(SettingsService::get()['business_name'] ?? '');
         if (trim($confirm) === '' || strcasecmp(trim($confirm), trim($me)) !== 0) {
             throw new \RuntimeException('Type the business name exactly to confirm: ' . $me);
@@ -229,7 +241,9 @@ final class BackupService
         } catch (\Throwable $e) {}
 
         $restored = []; $skipped = [];
+        /* V241 — sab ek transaction mein: kuch bhi fail ho to purana data wapas. */
         $p->exec('SET FOREIGN_KEY_CHECKS=0');
+        $p->beginTransaction();
         try {
             foreach ($d['tables'] as $table => $rows) {
                 if (!is_array($rows) || !$rows) continue;
@@ -256,14 +270,18 @@ final class BackupService
                     $names = array_keys($use);
                     $sql = "INSERT IGNORE INTO `$table` (`" . implode('`,`', $names) . "`) VALUES ("
                          . implode(',', array_fill(0, count($names), '?')) . ")";
-                    try { $p->prepare($sql)->execute(array_values($use)); $n++; }
-                    catch (\Throwable $e) {}
+                    $st = $p->prepare($sql); $st->execute(array_values($use));
+                    $n += $st->rowCount();   /* V241 — asal mein dali hui rows; pehle har koshish gin li jati thi */
                 }
                 if ($n) $restored[$table] = $n;
             }
-        } finally {
+            $p->commit();
+        } catch (\Throwable $e) {
+            if ($p->inTransaction()) $p->rollBack();
             $p->exec('SET FOREIGN_KEY_CHECKS=1');
+            throw new \RuntimeException('Restore stopped and nothing was changed: ' . substr($e->getMessage(), 0, 160));
         }
+        $p->exec('SET FOREIGN_KEY_CHECKS=1');
 
         Audit::log('RESTORE', 'backup', [
             'desc'  => 'from backup dated ' . (string)($d['created_at'] ?? '?'),
@@ -291,4 +309,4 @@ final class BackupService
     }
 }
 
-// build: V148 build 2026-10-12
+// build: V241 build 2026-12-30

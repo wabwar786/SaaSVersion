@@ -446,11 +446,12 @@ try{$a=$_GET['action']??'';/* `app-order` yahan is liye hai ke customer ka koi s
    hai — yahan login hai hi nahi, is liye bachane ko kuch nahi. Is ki
    apni hifazat alag hai: qeematein server se aati hain (jo app bheje
    usay nahi maana jata), aur ek phone se ek minute mein 3 order. */
-/* V240 — 'sync-licence' added: the shop PC asks the cloud for its licence after every
+/* V241 — 'sync-resend' added (same sync-key protection as all sync-* calls).
+   V240 — 'sync-licence' added: the shop PC asks the cloud for its licence after every
    sync (protected by the sync token, like the other sync-* calls). It was missing here,
    the cloud answered 403 (CSRF), the shop PC never got its expiry date and the local
    software never expired. */
-if($_SERVER['REQUEST_METHOD']==='POST' && !in_array($a,['login','signup','setup','sync-push','sync-pull','sync-push-bulk','sync-pull-bulk','sync-schema','sync-ping','sync-licence','sa-login','app-order'],true))csrf_json();
+if($_SERVER['REQUEST_METHOD']==='POST' && !in_array($a,['login','signup','setup','sync-push','sync-pull','sync-push-bulk','sync-pull-bulk','sync-schema','sync-ping','sync-licence','sync-resend','sa-login','app-order'],true))csrf_json();
 
 /* ============================================================
    V151 — EXPIRY KA GATE, API PAR.
@@ -1599,6 +1600,11 @@ case 'licence-status':
     (aur khaas kar offline node) ko kuch pata hi nahi hota tha, aur
     customer ek din aa kar dekhta tha ke software band hai. */
  ok(['licence'=>Licence::current()]);
+
+case 'sync-resend':$stid=syncTenant();
+ /* V241 — shop PC har sync se pehle poochta hai: kya kuch dobara bhejna hai?
+    (Super Admin -> Repair wrong import ke baad haan.) Dekhen ImportRepair. */
+ ok(['resend'=>\Aio\Services\ImportRepair::resendFor($stid)]);
 
 case 'sync-licence':$stid=syncTenant();
  /* Node yeh har sync par mangta hai aur locally cache karta hai, taake
@@ -4102,6 +4108,34 @@ case 'sa-import-run':needSuper();
  if(!is_array($d))fail('Bad request');
  $tid=(string)($d['tenant_id']??'');if($tid==='')fail('tenant_id is required');
  $file=(string)($d['file']??'');if($file==='')fail('No file content received');
+ /* ============================================================
+    V241 — DOOSRE BUSINESS KI FILE = HAMESHA COPY (NAYI IDs).
+
+    28 Dec: GT Road ki file Demo Restaurant mein "Update" se import hui.
+    Purana import row ko us ki id se dhoondta tha — row GT Road ki thi,
+    phir bhi tenant_id Demo kar diya. GT Road ke 199 rows Demo ke ho gaye,
+    GT Road ke users/menu 0, aur us ke shop PC ki push reject hoti rahi.
+    Ab file kisi aur business ki ho to DataCopy chalta hai: nayi ids,
+    rishte jore hue, asal business ko koi haath nahi. "preview":true =
+    sirf ginti (transaction rollback).
+    ============================================================ */
+ $bk=json_decode($file,true);
+ if(!is_array($bk)||($bk['format']??'')!=='smartpos-backup')fail('This is not a SmartPOS backup file.');
+ $fromBiz=(string)($bk['business']['id']??'');
+ if($fromBiz!==''&&$fromBiz!==$tid){
+   try{$r=\Aio\Services\DataCopy::fromBackup($bk,$tid,!empty($d['preview']));}catch(Throwable $e){fail($e->getMessage());}
+   if(empty($d['preview'])){
+     $p=DB::pdo();$sq=$p->prepare("SELECT id FROM sites WHERE tenant_id=? ORDER BY created_at LIMIT 1");$sq->execute([$tid]);$sid=$sq->fetchColumn()?:null;
+     $p->prepare("INSERT INTO admin_imports(id,tenant_id,site_id,source,file_name,tables_json,rows_inserted,rows_updated,rows_skipped,status,error_text,created_by,created_at)
+                  VALUES(?,?,?,'COPY',?,?,?,?,?,?,?,?,NOW(6))")
+       ->execute([uuid(),$tid,$sid,(string)($d['file_name']??'backup.json'),json_encode($r['per_table']),$r['inserted'],$r['updated'],$r['skipped']+$r['linked'],
+                  $r['errors']?'PARTIAL':'OK',$r['errors']?substr(implode(' | ',$r['errors']),0,480):null,(string)(Platform::superUser()['email']??'super')]);
+     \Aio\Services\AdminData::audit((string)(Platform::superUser()['email']??'super'),$tid,'COPY',
+       'from file of '.(string)($bk['business']['name']??'?').': inserted '.$r['inserted'].', updated '.$r['updated'].', linked '.$r['linked']);
+   }
+   $r['copy']=true;$r['from']=(string)($bk['business']['name']??'');
+   ok($r);
+ }
  $mode=strtoupper((string)($d['mode']??'SKIP'));if(!in_array($mode,['SKIP','UPDATE'],true))$mode='SKIP';
  $only=is_array($d['only']??null)?array_map('strval',$d['only']):[];
  $p=DB::pdo();$sq=$p->prepare("SELECT id FROM sites WHERE tenant_id=? ORDER BY created_at LIMIT 1");
@@ -4117,6 +4151,31 @@ case 'sa-import-run':needSuper();
               (string)(Platform::superUser()['email']??'super')]);
  \Aio\Services\AdminData::audit((string)(Platform::superUser()['email']??'super'),$tid,'IMPORT',
    'inserted '.$r['inserted'].', updated '.$r['updated'].', skipped '.$r['skipped']);
+ ok($r);
+
+case 'sa-copy-data':needSuper();$d=body();
+ /* V241 — Business A ka master data business B mein COPY (file ke baghair).
+    Menu, categories, inventory items, recipes, suppliers, customers, tables,
+    printers, payment methods. Users / roles / bills / stock nahi. */
+ $from=(string)($d['from_tenant_id']??'');$to=(string)($d['to_tenant_id']??'');$pv=!empty($d['preview']);
+ try{$r=\Aio\Services\DataCopy::fromBusiness($from,$to,$pv);}catch(Throwable $e){fail($e->getMessage());}
+ if(!$pv){
+   $nq=DB::pdo()->prepare("SELECT name FROM tenants WHERE id=?");$nq->execute([$from]);$fn=(string)($nq->fetchColumn()?:'?');
+   \Aio\Services\AdminData::audit((string)(Platform::superUser()['email']??'super'),$to,'COPY',
+     'from '.$fn.': inserted '.$r['inserted'].', updated '.$r['updated'].', linked '.$r['linked']);
+ }
+ ok($r);
+
+case 'sa-import-repair':needSuper();
+ /* V241 — galat Import (V240 tak) ki rows wapas asal business mein. Dekhen ImportRepair. */
+ $raw=file_get_contents('php://input');$d=json_decode($raw,true);
+ if(!is_array($d))fail('Bad request');
+ $bk=json_decode((string)($d['file']??''),true);if(!is_array($bk))fail('No file content received');
+ $into=(string)($d['into_tenant_id']??'');if($into==='')fail('Choose the business the file was imported into');
+ $by=(string)(Platform::superUser()['email']??'super');
+ try{$r=\Aio\Services\ImportRepair::run($bk,$into,!empty($d['preview']),$by);}catch(Throwable $e){fail($e->getMessage());}
+ if(empty($d['preview']))\Aio\Services\AdminData::audit($by,(string)($bk['business']['id']??''),'IMPORT_REPAIR',
+   $r['moved'].' row(s) back from '.$r['from'].'; shop PC asked to resend since '.$r['resend_since']);
  ok($r);
 
 case 'sa-import-list':needSuper();
@@ -5247,4 +5306,4 @@ default:fail('Unknown API action',404);}
                   .'Nothing was half-saved. Please try again, or tell support reference '.$ref.'.',500);
 }
 
-// build: V240 build 2026-12-20
+// build: V241 build 2026-12-30

@@ -566,14 +566,26 @@ final class AdminData
                     $data['site_id'] = $siteId;
                 }
                 try {
-                    $ex = $pdo->prepare("SELECT 1 FROM `$t` WHERE id = ? LIMIT 1");
+                    /* V241 — row kisi DOOSRE business ki ho to usay kabhi na badlo.
+                       Pehle sirf id se dhoondte the aur UPDATE tenant_id bhi badal
+                       deta tha: 28 Dec ko GT Road ki 199 rows Demo ki ho gayin. */
+                    $hasTen = in_array('tenant_id', $cols, true);
+                    $ex = $pdo->prepare($hasTen ? "SELECT tenant_id FROM `$t` WHERE id = ? LIMIT 1"
+                                                : "SELECT 1 FROM `$t` WHERE id = ? LIMIT 1");
                     $ex->execute([$data['id']]);
-                    if ($ex->fetchColumn()) {
+                    $owner = $ex->fetchColumn();
+                    if ($owner !== false && $hasTen && (string)$owner !== $tenantId) {
+                        $tSkip++;
+                        if (count($errors) < 8) $errors[] = "$t: row " . substr((string)$data['id'], 0, 8) . "… belongs to another business - not changed";
+                        continue;
+                    }
+                    if ($owner !== false) {
                         if ($mode !== 'UPDATE') { $tSkip++; continue; }
                         $set = array_diff_key($data, ['id' => 1]);
                         if ($set) {
-                            $sql = "UPDATE `$t` SET " . implode(',', array_map(fn($k) => "`$k`=?", array_keys($set))) . " WHERE id=?";
-                            $pdo->prepare($sql)->execute(array_merge(array_values($set), [$data['id']]));
+                            $sql = "UPDATE `$t` SET " . implode(',', array_map(fn($k) => "`$k`=?", array_keys($set))) . " WHERE id=?"
+                                 . ($hasTen ? " AND tenant_id=?" : "");
+                            $pdo->prepare($sql)->execute(array_merge(array_values($set), [$data['id']], $hasTen ? [$tenantId] : []));
                         }
                         $tUpd++;
                     } else {
@@ -625,3 +637,4 @@ final class AdminData
         } catch (\Throwable $e) {}
     }
 }
+// build: V241 build 2026-12-30

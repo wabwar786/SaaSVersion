@@ -1132,7 +1132,7 @@ function renderBizPanel(){
       +'<button class="btn sm" onclick="copyText(\''+esc(b.client_link||'')+'\')">Copy client link</button></div></div>'
     +'<div class="bz-grp"><h4>Setup</h4><div class="bz-grid">'+btn('Detail','bizDetail')+btn('Branding','bizBrand')+btn('Features','bizFeatures')
       +btn('FBR','bizFbr')+btn('Owner app','bizOwnerApp')+btn('WhatsApp','bizWa')
-      +(String(b.industry_code||'').toUpperCase()==='RESTAURANT'?btn('Copy menu','bizMenuCopy'):'')
+      +(String(b.industry_code||'').toUpperCase()==='RESTAURANT'?btn('Copy menu','bizMenuCopy')+btn('Copy data','bizDataCopy'):'')
       +(String(b.industry_code||'').toUpperCase()==='RETAIL'?btn('Excel export','bizStockExport'):'')+'</div></div>'
     +'<div class="bz-grp"><h4>Danger zone</h4><div class="bz-grid">'+(susp?btn('Activate business','bizToggle'):btn('Suspend business','bizToggle',' bz-danger'))+'</div></div>';
   var want=b.id;
@@ -1192,6 +1192,10 @@ async function previewImport(){
   if(!r.ok){$('imPreview').innerHTML='<div class="zone danger"><b>'+esc(r.message||'Cannot read this file')+'</b></div>';return}
   var can=(r.tables||[]).filter(function(t){return t.importable});
   var skip=(r.tables||[]).filter(function(t){return !t.importable});
+  /* V241 — file kisi DOOSRE business ki hai: hamesha copy (nayi IDs). */
+  var fromId=(r.business&&r.business.id)||'', fromName=(r.business&&r.business.name)||'another business';
+  var toSel=$('imBiz'), toName=toSel.options[toSel.selectedIndex]?toSel.options[toSel.selectedIndex].text.replace(/ \([^)]*\)$/,''):'';
+  if(fromId&&fromId!==toSel.value){ copyPreview(r,fromName,toName); return; }
   $('imPreview').innerHTML=
     '<div class="zone"><h3>'+esc((r.business&&r.business.name)||'Backup')+'</h3>'
     +'<p>Scope: <b>'+esc(r.scope)+'</b> · Created: '+fmt(r.created)+'</p>'
@@ -1228,6 +1232,60 @@ async function previewImport(){
   };
 }
 
+/* ============================================================
+   V241 — DOOSRE BUSINESS KI FILE: COPY, AUR PURANE GALAT IMPORT KA REPAIR.
+   28 Dec: GT Road ki file Demo mein "Overwrite" se import hui aur GT Road
+   ki apni rows Demo ki ho gayin. Ab aisi file sirf COPY hoti hai.
+   ============================================================ */
+function imCount(o){return '<b>'+(o.inserted||0)+'</b> new · <b>'+(o.updated||0)+'</b> updated (earlier copy) · <b>'+(o.linked||0)+'</b> already here'}
+async function copyPreview(r,fromName,toName){
+  var tid=$('imBiz').value;
+  $('imPreview').innerHTML='<div class="zone"><h3>Copy from '+esc(fromName)+'</h3>'
+    +'<p>This file belongs to <b>'+esc(fromName)+'</b>. Its menu and setup will be <b>copied</b> into <b>'+esc(toName)+'</b> as new records. '
+    +esc(fromName)+' is not changed.</p>'
+    +'<p class="muted" style="font-size:12px">Copied: categories, items, sizes, printer routes, inventory items, recipes, suppliers, customers, expense types, payment methods, printers, floors and tables. '
+    +'Not copied: users, roles, bills and stock. Copying again updates the earlier copy — nothing is doubled.</p>'
+    +'<div id="cpPrev" class="muted" style="margin:10px 0;padding:10px 12px;border:1px dashed var(--line);border-radius:10px">Checking…</div>'
+    +'<button class="btn primary" id="cpRun" style="width:100%" disabled>Copy into '+esc(toName)+'</button>'
+    +'<div id="imOut" style="margin-top:12px"></div></div>'
+    +'<div class="zone" style="margin-top:12px"><h3>Repair a wrong import</h3>'
+    +'<p class="muted" style="font-size:12px">Only if this file was imported into <b>'+esc(toName)+'</b> before V241 and '+esc(fromName)
+    +' lost its menu or users. Moves '+esc(fromName)+'\'s own records back. Nothing is deleted; bills are not touched. Its shop PC then sends again what the cloud refused.</p>'
+    +'<button class="btn" id="rpCheck">Check</button> <span id="rpPrev" class="muted"></span>'
+    +'<div id="rpOut" style="margin-top:10px"></div></div>';
+  var p=await api('sa-import-run',{tenant_id:tid,file:IMPORT_FILE,file_name:IMPORT_NAME,preview:true});
+  if(!p.ok){$('cpPrev').innerHTML='<span style="color:var(--danger)">'+esc(p.message||'Cannot copy')+'</span>';return}
+  $('cpPrev').innerHTML=imCount(p)+((p.errors&&p.errors.length)?'<br><span style="color:var(--danger)">'+esc(p.errors.join(' | '))+'</span>':'');
+  $('cpRun').disabled=!(p.inserted||p.updated);
+  $('cpRun').onclick=async function(){
+    if(!confirm('Copy the menu and setup of '+fromName+' into '+toName+'?'))return;
+    this.disabled=true;this.textContent='Copying…';
+    var res=await api('sa-import-run',{tenant_id:tid,file:IMPORT_FILE,file_name:IMPORT_NAME});
+    this.textContent='Copy into '+toName;
+    if(!res.ok){$('imOut').innerHTML='<div class="zone danger">'+esc(res.message||'Copy failed')+'</div>';this.disabled=false;return}
+    $('imOut').innerHTML='<div class="zone" style="border-color:var(--ok-line);background:var(--ok-soft)"><h3>Copy complete</h3><p>'+imCount(res)+'</p></div>';
+    toast('Copied into '+toName);loadImportList();
+  };
+  $('rpCheck').onclick=async function(){
+    $('rpPrev').textContent='Checking…';
+    var c=await api('sa-import-repair',{file:IMPORT_FILE,into_tenant_id:tid,preview:true});
+    if(!c.ok){$('rpPrev').textContent=c.message||'Failed';return}
+    if(!c.moved){$('rpPrev').textContent='Nothing to repair: no record of '+fromName+' is in '+toName+'.';
+      $('rpOut').innerHTML='<button class="btn" id="rpGo">Ask '+esc(fromName)+'\'s shop PC to send again</button>';}
+    else{$('rpPrev').innerHTML='<b>'+c.moved+'</b> record(s) of '+esc(fromName)+' are in '+esc(toName)+'.';
+      $('rpOut').innerHTML='<button class="btn primary" id="rpGo">Move '+c.moved+' record(s) back to '+esc(fromName)+'</button>';}
+    $('rpGo').onclick=async function(){
+      if(!confirm('Move '+fromName+'\'s records back from '+toName+'?'))return;
+      this.disabled=true;
+      var x=await api('sa-import-repair',{file:IMPORT_FILE,into_tenant_id:tid});
+      if(!x.ok){toast(x.message||'Failed');this.disabled=false;return}
+      $('rpOut').innerHTML='<div class="zone" style="border-color:var(--ok-line);background:var(--ok-soft)"><b>'+x.moved+' record(s) moved back to '+esc(x.back_to)+'.</b>'
+        +'<br><small>Its shop PC will send again everything changed since '+esc(x.resend_since)+' on its next sync (needs V241 on the shop PC).</small></div>';
+      toast('Repaired');
+    };
+  };
+}
+
 /* ===================== AUDIT / HEALTH ===================== */
 async function loadAudit(){
   var r=await api('sa-audit');
@@ -1252,6 +1310,34 @@ async function checkHealth(){
    rates, sizes, tasweerein) is hotel mein. Source sirf parha jata hai;
    is hotel mein usi naam ka item ho to wo chhor diya jata hai.
    ============================================================ */
+/* V241 — COPY DATA: doosre restaurant ka poora master data is mein (nayi IDs). */
+async function bizDataCopy(id){
+  const b=(window.__bizRows||BIZ||[]).find(function(x){return x.id===id})||{};
+  const others=(BIZ||[]).filter(function(x){return x.id!==id&&String(x.industry_code||'').toUpperCase()==='RESTAURANT'});
+  const ov=sModal('<h3>Copy data — '+esc(b.name||'')+'</h3>'
+    +'<p class="muted">Menu, inventory items, recipes, suppliers, customers, printers, payment methods, floors and tables are copied into this business as new records. The other business is not changed.</p>'
+    +'<div style="margin-top:14px"><label>Copy from</label><select id="dcFrom"><option value="">-- choose business --</option>'
+    +others.map(function(x){return '<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>'}).join('')+'</select></div>'
+    +'<div id="dcPrev" class="muted" style="margin-top:12px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;min-height:22px">Choose a business to see what will be copied.</div>'
+    +'<p class="muted" style="margin-top:8px;font-size:12px">Not copied: users, roles, bills and stock. Copying again updates the earlier copy — nothing is doubled.</p>'
+    +'<div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" id="dcGo" disabled>Copy</button></div>');
+  const from=ov.querySelector('#dcFrom'),go=ov.querySelector('#dcGo'),pv=ov.querySelector('#dcPrev');
+  from.onchange=async function(){
+    go.disabled=true;if(!from.value){pv.textContent='Choose a business to see what will be copied.';return}
+    pv.textContent='Checking…';
+    const p=await api('sa-copy-data',{from_tenant_id:from.value,to_tenant_id:id,preview:true});
+    if(!p.ok){pv.textContent=p.message||'Failed';return}
+    pv.innerHTML=imCount(p);go.disabled=!(p.inserted||p.updated);
+  };
+  go.onclick=async function(){
+    if(!confirm('Copy data into '+(b.name||'this business')+'?'))return;
+    go.disabled=true;go.textContent='Copying…';
+    const c=await api('sa-copy-data',{from_tenant_id:from.value,to_tenant_id:id});
+    go.textContent='Copy';
+    if(!c.ok){toast(c.message||'Failed');go.disabled=false;return}
+    toast('Copied: '+c.inserted+' new, '+c.updated+' updated');ov.remove();
+  };
+}
 async function bizMenuCopy(id){
   const b=(window.__bizRows||[]).find(function(x){return x.id===id})||{};
   const r=await api('sa-menu-copy-sources');
@@ -2297,7 +2383,7 @@ $('syncRefresh').onclick=loadSync;
 $('auditRefresh').onclick=loadAudit;
 $('healthRefresh').onclick=checkHealth;
 $('bkBiz').onchange=loadBackupList;
-$('imBiz').onchange=loadImportList;
+$('imBiz').onchange=function(){loadImportList();if(IMPORT_FILE)previewImport();};   /* V241 */
 
 $('bkGo').onclick=function(){
   var tid=$('bkBiz').value;if(!tid){toast('Select a business');return}
@@ -2817,4 +2903,4 @@ function showCreated(b){
 </body>
 </html>
 
-<!-- build: V227 build 2026-12-13 -->
+<!-- build: V241 build 2026-12-30 -->

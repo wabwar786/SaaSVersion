@@ -1982,6 +1982,46 @@ final class Sync
         }
     }
 
+    /* ============================================================
+       V241 — "DOBARA BHEJO" SIGNAL.
+
+       Jab cloud par kisi galat Import ne is business ki rows doosre business
+       ke naam kar di thin, to cloud is PC ki har push rad karta raha ("this
+       id already belongs to another business") aur yeh PC un rows ko aage
+       barh kar bhool gaya (push watermark aage chala gaya). Super Admin ke
+       "Repair wrong import" ke baad cloud ek token aur waqt deta hai. Yeh PC
+       apne har push watermark ko us waqt par wapas le aata hai — agli push
+       us waqt ke baad ka SAB data dobara bhejti hai. Har token sirf EK dafa
+       lagta hai. Local DB ka koi data nahi badalta; sirf bhejne ki jagah.
+       Purana cloud (yeh action nahi jaanta) = koi signal nahi = kuch nahi.
+       ============================================================ */
+    private static function applyResend(): void
+    {
+        try {
+            $r = self::post('sync-resend', []);
+            $rs = (array)($r['resend'] ?? []);
+            $tok = (string)($rs['token'] ?? ''); $since = (string)($rs['since'] ?? '');
+            if ($tok === '' || $since === '' || !\strtotime($since)) return;
+            $pdo = DB::pdo();
+            $q = $pdo->prepare("SELECT last_error FROM sync_state WHERE scope='resend:token'");
+            $q->execute();
+            if ((string)($q->fetchColumn() ?: '') === $tok) return;   /* yeh signal pehle lag chuka */
+            $since = \date('Y-m-d H:i:s', \strtotime($since)) . '.000000';
+            $st = $pdo->prepare("UPDATE sync_state SET watermark=? WHERE scope LIKE 'push:%' AND watermark > ?");
+            $st->execute([$since, $since]);
+            $n = $st->rowCount();
+            self::clearAllRetries();
+            self::setWatermark('resend:token', $since, 'OK', $tok, $n);
+            self::$tableErrors[] = ['dir' => 'PUSH', 'table' => '(all)',
+                'error' => "cloud asked to send again everything changed since $since - $n table(s) re-sent"];
+        } catch (\Throwable $e) { /* signal best-effort; aam sync chalti rahe */ }
+    }
+
+    private static function clearAllRetries(): void
+    {
+        try { DB::pdo()->exec("DELETE FROM sync_retries"); } catch (\Throwable $e) {}
+    }
+
     public static function pullFeatures(): void
     {
         try {
@@ -2022,6 +2062,7 @@ final class Sync
             /* Super Admin ke faisle (features) pehle utha lo — push/pull se
                pehle, taake FBR band/chalu ka asar isi run mein lag jaye. */
             self::pullFeatures();
+            self::applyResend();   /* V241 — cloud kahe to purana data dobara bhejo (push se pehle) */
             $pushed = self::push();
             $pulled = self::pull();
 
@@ -2207,4 +2248,4 @@ final class Sync
     }
 }
 
-// build: V232 build 2026-12-13
+// build: V241 build 2026-12-30

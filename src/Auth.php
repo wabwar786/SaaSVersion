@@ -259,8 +259,13 @@ final class Auth {
      */
     public static function logout(): void {
         $slug = (string)($_SESSION['login_tenant_slug'] ?? '');
-        /* V222 — leaving a "Login as" session keeps the Super Admin signed in. */
-        $keepSuper = !empty($_SESSION['imp']) ? ($_SESSION['platform_user'] ?? null) : null;
+        /* V222 — leaving a "Login as" session keeps the Super Admin signed in.
+           V241 — a normal restaurant / shop Sign out in another tab of the same
+           browser also keeps the Super Admin signed in. Before, that Sign out
+           emptied the whole session and the Super Admin page started failing
+           with "Super admin login required". The Super Admin signs out only
+           from the Super Admin page (sa-logout). */
+        $keepSuper = $_SESSION['platform_user'] ?? null;
         $keepCsrf  = $keepSuper ? ($_SESSION['_csrf'] ?? null) : null;   // Super Admin tab keeps working
         $_SESSION = [];
         if ($keepSuper) $_SESSION['platform_user'] = $keepSuper;
@@ -618,4 +623,4 @@ final class Auth {
     }
 }
 
-// build: V222 build 2026-12-08
+// build: V241 build 2026-12-30

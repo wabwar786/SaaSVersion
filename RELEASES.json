@@ -2,6 +2,14 @@
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
     {
+      "build": "V241 build 2026-12-30",
+      "for": [
+        "RESTAURANT",
+        "SUPER_ADMIN"
+      ],
+      "note": "Data copy and import safety: (1) Super Admin Import of ANOTHER business's backup file now always COPIES with new numbers (links kept, the source business is never changed); users, roles, bills and stock are not copied; copying again updates the earlier copy instead of doubling. (2) New Super Admin button 'Copy data' (restaurant): copy one business's menu and setup into another without a file. (3) 'Repair a wrong import' on the Import page: moves a business's own records back from the business they were wrongly imported into (V240 and older), and asks its shop PC to send again everything the cloud refused; shop PC data is never overwritten. (4) Shop PC (needs V241) obeys that 'send again' signal on its next sync. (5) Restaurant Backup & Restore refuses a file of another business (it used to delete this business's data and restore nothing) and restores inside one transaction with real counts. (6) Signing out of a restaurant tab no longer signs the Super Admin out in the same browser."
+    },
+    {
       "build": "V240 build 2026-12-20",
       "for": [
         "RESTAURANT"
