@@ -326,7 +326,7 @@ final class PrinterService
        Network printer: ESC/POS, port 9100. USB printer: Windows par
        share kiya hua printer, `copy /b` se raw bytes.
        ================================================================ */
-    public const SETTING_KEYS = ['bill_printer', 'prebill_printer', 'kitchen_default_printer', 'bill_copies'];
+    public const SETTING_KEYS = ['bill_printer', 'prebill_printer', 'kitchen_default_printer', 'bill_copies', 'kot_style'];   /* V242 — kot_style: '' = har department ki alag parchi, 'COMBINED' = ek parchi */
 
     public static function canDirect(): bool { return (string)cfg('app.role') !== 'cloud'; }
 
@@ -344,6 +344,7 @@ final class PrinterService
             if (!\array_key_exists($k, $d)) continue;
             $v = \trim((string)$d[$k]);
             if ($k === 'bill_copies') $v = (string)\max(1, \min(3, (int)$v));
+            elseif ($k === 'kot_style') $v = \strtoupper($v) === 'COMBINED' ? 'COMBINED' : '';   /* V242 */
             elseif ($v !== '' && !self::printer($v)) throw new \RuntimeException('Printer not found');
             SiteSetting::put('print', $k, $v);
         }
@@ -500,11 +501,18 @@ final class PrinterService
                            WHERE kti.kitchen_ticket_id=? ORDER BY mc.sort_order, mc.name, oi.created_at, oi.id");
         $i->execute([$ticketId]);
         $groups = [];
-        foreach ($i->fetchAll(PDO::FETCH_ASSOC) as $r) $groups[$r['dept'] !== '' ? $r['dept'] : (string)($t['printer'] ?: 'Kitchen')][] = $r;
+        /* V242 — "One combined slip" (chhota restaurant, ek hi kitchen): saare
+           departments ki items EK parchi mein, department ki tarteeb se, bina
+           department ke naam ke, aur aakhir mein ek hi cut. */
+        $combined = (string)(SiteSetting::one('print', 'kot_style', '') ?? '') === 'COMBINED';
+        foreach ($i->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $key = $combined ? '' : ($r['dept'] !== '' ? $r['dept'] : (string)($t['printer'] ?: 'Kitchen'));
+            $groups[$key][] = $r;
+        }
         $mode = \strtoupper(\str_replace('_', ' ', (string)($t['service_mode'] ?: 'DINE IN')));
         $slips = [];
         foreach ($groups as $dept => $items) {
-            $L = [['t' => \strtoupper($dept), 'a' => 'C', 'b' => 1, 'h' => 1],
+            $L = [['t' => $dept === '' ? 'KOT' : \strtoupper((string)$dept), 'a' => 'C', 'b' => 1, 'h' => 1],
                   ['t' => $mode.($t['table_name'] ? ' - '.$t['table_name'] : ''), 'a' => 'C', 'b' => 1, 'h' => 1],
                   ['t' => ((int)$t['earlier'] > 0 ? 'RUNNING ORDER' : 'NEW ORDER'), 'a' => 'C', 'b' => 1],
                   ['lr' => ['Bill #'.$t['bill_no'], (string)$t['ticket_no']]],
@@ -568,4 +576,4 @@ final class PrinterService
     }
 }
 
-// build: V216 build 2026-11-29
+// build: V242 build 2026-12-30

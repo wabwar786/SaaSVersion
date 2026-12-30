@@ -2112,10 +2112,8 @@ function kitchenPoll(){
     var r=api('kitchen-poll',{});
     if(r&&r.ok){
       if(r.print&&r.print.length){
-        var d=document.createElement('div');
-        d.innerHTML=kotPages(r.print.map(function(j){return '<div class="slip" style="font:12px monospace;white-space:pre-wrap">'
-          +'<b>'+esc(j.printer)+'</b>\n'+esc(j.text)+'</div>'}));   /* V216 */
-        printNode(d);
+        printSeq(r.print.map(function(j){return '<div class="slip" style="font:12px monospace;white-space:pre-wrap">'
+          +'<b>'+esc(j.printer)+'</b>\n'+esc(j.text)+'</div>'}));   /* V216 · V242 — har parchi alag document */
         api('kitchen-done',{ids:r.print.map(function(j){return j.id})});
       }
       var n=(r.failed||0)+(r.waiting||0), b=$('#kpBadge');
@@ -2214,6 +2212,19 @@ function syncShift(r){
    ============================================================ */
 /* V216 — parchiyon ke beech kaatne ki line + khali jagah (printer khud na kaate to bhi alag ho jayen) */
 var KOT_CUT='<div style="text-align:center;margin:12px 0 26px;font:12px monospace;letter-spacing:2px">- - - - - &#9986; - - - - -</div>';
+/* ============================================================
+   V242 — HAR DEPARTMENT KE BAAD KAGHAZ KATE.
+   Browser print mein saare departments EK document the, beech mein sirf
+   "page break". Thermal driver kaghaz document ke aakhir mein hi kaat-ta
+   hai — is liye beech mein cut nahi hota tha (seedhe printer wale raaste
+   par har parchi ke baad cut pehle se jata hai — test se saabit).
+   Ab har parchi ALAG print document, ek ke baad ek: driver har ek ke
+   baad kaat-ta hai.
+   ============================================================ */
+function printSeq(htmls){
+  htmls.forEach(function(h){ var d=document.createElement('div'); d.innerHTML=h; printNode(d,false); });   /* qatar tarteeb rakhti hai */
+}
+function kotCombined(){ return String((BOOT&&BOOT.kotStyle)||'').toUpperCase()==='COMBINED'; }
 function kotPages(htmls){
   return htmls.map(function(h,i){var last=i===htmls.length-1;
     return '<div style="display:block;'+(last?'':'page-break-after:always;break-after:page')+'">'+h+(last?'':KOT_CUT)+'</div>';}).join('');
@@ -2232,9 +2243,7 @@ function kotPrinted(kp){
   var res=kp.results||[], slips=kp.slips||[];
   if(!res.length&&!slips.length){ if(kp.jobs>0){toast('KOT sent to the kitchen printers');return true;} return false; }   /* V215 */
   if(slips.length){
-    var d=document.createElement('div');
-    d.innerHTML=kotPages(slips.map(function(j){return linesHtml(j.lines)}));
-    printNode(d);
+    printSeq(slips.map(function(j){return linesHtml(j.lines)}));   /* V242 — har parchi alag, har ek ke baad cut */
     api('kitchen-done',{ids:slips.map(function(j){return j.id})});
   }
   var bad=res.filter(function(x){return !x.ok});
@@ -2252,10 +2261,14 @@ function printKotByDept(delta,kinfo){
     var p=BOOT.products.find(function(x){return x.id===l.id}), c=(p&&p.cat)||'Kitchen';
     if(!by[c]){by[c]=[];groups.push(c)} by[c].push(l);
   });
+  /* V242 — "One combined slip": saare items ek parchi, department ki tarteeb se, bina naam ke. */
+  if(kotCombined()){
+    var all=[]; groups.forEach(function(c){ all=all.concat(by[c]); });
+    printNode(slipNode('KOT',all,Object.assign({},kinfo,{dept:''})));
+    return;
+  }
   if(groups.length<=1){ printNode(slipNode('KOT',delta,Object.assign({},kinfo,{dept:groups[0]||''}))); return; }
-  var d=document.createElement('div');
-  d.innerHTML=kotPages(groups.map(function(c){return slipHtml('KOT',by[c],Object.assign({},kinfo,{dept:c}))}));
-  printNode(d);
+  printSeq(groups.map(function(c){return slipHtml('KOT',by[c],Object.assign({},kinfo,{dept:c}))}));   /* V242 — har department alag document */
   toast('KOT: '+groups.length+' slips \u2014 '+groups.join(' \u00b7 '));
 }
 /* Bill / pre-bill ki lines (wahi jo kaghaz ke bill par hain) */
@@ -2692,7 +2705,25 @@ function slipPreview(kind,lines,info){
    aur print se pehle saari images ka intezar (2 second ki hadd ke
    sath — printer kabhi na ruke).
    ============================================================ */
-function printNode(node,wide){
+/* ============================================================
+   V242 — PRINT KI QATAR. Har print (bill, KOT, kitchen parchi) ek ke baad
+   ek. Pehle do print ek saath aate (KOT + kitchen-poll ki parchi) to
+   naya print purane ka frame hata deta tha — parchi gum ho sakti thi.
+   ============================================================ */
+var __printQ=[], __printBusy=false;
+function printNode(node,wide,onDone){
+  __printQ.push([node,wide,onDone]);
+  if(!__printBusy) __printNext();
+}
+function __printNext(){
+  var job=__printQ.shift();
+  if(!job){ __printBusy=false; return; }
+  __printBusy=true;
+  var done=false, fin=function(){ if(done)return; done=true; try{ if(typeof job[2]==='function') job[2](); }catch(e){} __printNext(); };
+  setTimeout(fin,8000);   /* kisi wajah se print atak jaye to qatar na ruke */
+  try{ printNodeNow(job[0],job[1],fin); }catch(e){ fin(); }
+}
+function printNodeNow(node,wide,onDone){
   var old=document.getElementById('__printFrame'); if(old)old.remove();
   var f=document.createElement('iframe');
   f.id='__printFrame';
@@ -2783,8 +2814,9 @@ function printNode(node,wide){
     try{ w.focus(); w.print(); }catch(e){ toast('Printing failed'); }
     backFocus(); setTimeout(backFocus,0); setTimeout(backFocus,300);   /* V221 */
     /* iframe ko turant na hataayein — kuch browsers print dialog band
-       hone tak document zinda maangte hain. */
-    setTimeout(function(){ var fr=document.getElementById('__printFrame'); if(fr)fr.remove(); },60000);
+       hone tak document zinda maangte hain. V242: sirf apna frame. */
+    setTimeout(function(){ if(f.parentNode) f.remove(); },60000);
+    if(typeof onDone==='function') setTimeout(onDone,700);   /* V242 — agli parchi */
   }
   if(!left){ setTimeout(go,30); return; }
   var t=setTimeout(go,2000);
@@ -4281,4 +4313,4 @@ boot();
 <script src="/item_dialog.js?b=v220"></script>
 </body>
 </html>
-<!-- build: V240 build 2026-12-20 -->
+<!-- build: V242 build 2026-12-30 -->

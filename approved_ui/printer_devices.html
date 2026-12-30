@@ -111,6 +111,9 @@
       +row('Bill (close bill)','Receipt after payment',sel('bill_printer','-- browser print (preview) --'),'BILL')
       +row('Pre-bill','Unpaid bill before payment',sel('prebill_printer','-- same as bill printer --'),'PREBILL')
       +row('Default kitchen printer','For menu categories with no printer above',sel('kitchen_default_printer','-- first kitchen printer --'),'KITCHEN')
+      +row('Kitchen slip','Small restaurant with one kitchen: all items on one KOT','<select data-ps="kot_style">'
+        +'<option value=""'+(S.kot_style==='COMBINED'?'':' selected')+'>Separate slip per department</option>'
+        +'<option value="COMBINED"'+(S.kot_style==='COMBINED'?' selected':'')+'>One combined slip</option></select>','')   /* V242 */
       +row('Bill copies','Copies of the bill printed each time','<select data-ps="bill_copies">'+[1,2,3].map(function(n){return '<option'+(String(n)===S.bill_copies?' selected':'')+'>'+n+'</option>'}).join('')+'</select>','')
       +'</tbody></table></div></div>';
   }
@@ -132,4 +135,4 @@
 </body>
 </html>
 
-<!-- build: V214 build 2026-11-29 -->
+<!-- build: V242 build 2026-12-30 -->

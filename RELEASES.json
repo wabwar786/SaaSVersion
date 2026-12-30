@@ -2,6 +2,13 @@
   "_help": "Which business type each build is for. RETAIL, RESTAURANT or both. A build that is not listed here is shown to everyone. Newest first.",
   "releases": [
     {
+      "build": "V242 build 2026-12-30",
+      "for": [
+        "RESTAURANT"
+      ],
+      "note": "Restaurant: (1) KOT per department now cuts after every department also with browser printing: each department is its own print document (the shop PC direct printing already cut after each). (2) New setting Printers & Devices -> Kitchen slip: 'Separate slip per department' or 'One combined slip' (small restaurant, one kitchen: all items on one KOT, plain list, one cut). (3) All POS printing goes one after the other (a queue), so two prints at the same moment no longer lose a slip. (4) Net sale = Total - Tax - Service charge - Delivery charge - Refunds in Sales summary, Profit & Loss and the Dashboard."
+    },
+    {
       "build": "V241 build 2026-12-30",
       "for": [
         "RESTAURANT",

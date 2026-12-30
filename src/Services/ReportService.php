@@ -248,13 +248,25 @@ final class ReportService
 
         /* V226 — refunds of the day, and what is left (Net). */
         $ref = [];
-        foreach (self::refundRows($f, $t, "DATE(r.refunded_at) d, SUM(r.total) v", 'd') as $r) $ref[(string)$r['d']] = (float)$r['v'];
+        $refTx = [];
+        foreach (self::refundRows($f, $t, "DATE(r.refunded_at) d, SUM(r.total) v, SUM(r.tax_amount) tx", 'd') as $r) {
+            $ref[(string)$r['d']] = (float)$r['v']; $refTx[(string)$r['d']] = (float)($r['tx'] ?? 0);
+        }
         $byDay = [];
         foreach ($rows as $r) $byDay[(string)$r['d']] = $r;
         foreach ($ref as $d => $v) if (!isset($byDay[$d])) $byDay[$d] = ['d'=>$d,'bills'=>0,'subtotal'=>0,'discount'=>0,'service'=>0,'delivery'=>0,'tax'=>0,'total'=>0];
         ksort($byDay);
         $rows = [];
-        foreach ($byDay as $d => $r) { $r['refunds'] = round($ref[$d] ?? 0, 2); $r['net'] = round((float)$r['total'] - $r['refunds'], 2); $rows[] = $r; }
+        /* V242 — NET SALE = Total - Tax - Service charge - Delivery charge - Refunds.
+           Service aur delivery charge khane ki sale nahi; tax hukumat ka. Refund ka
+           tax hissa tax mein se wapas (warna tax do dafa minus hota). */
+        foreach ($byDay as $d => $r) {
+            $r['refunds'] = round($ref[$d] ?? 0, 2);
+            $r['net'] = round((float)$r['total'] - $r['refunds']
+                              - ((float)$r['tax'] - ($refTx[$d] ?? 0))
+                              - (float)$r['service'] - (float)$r['delivery'], 2);
+            $rows[] = $r;
+        }
 
         return self::shape('Sales summary',
             [['k'=>'d','l'=>'Date'],['k'=>'bills','l'=>'Bills','n'=>1,'kpi'=>1],
@@ -263,7 +275,7 @@ final class ReportService
              ['k'=>'tax','l'=>'Tax','n'=>1,'kpi'=>1],
              ['k'=>'total','l'=>'Total','n'=>1,'kpi'=>1],
              ['k'=>'refunds','l'=>'Refunds','n'=>1,'kpi'=>1],
-             ['k'=>'net','l'=>'Net','n'=>1,'kpi'=>1]],
+             ['k'=>'net','l'=>'Net sale','n'=>1,'kpi'=>1]],
             $rows, self::sum($rows, ['bills','subtotal','discount','service','delivery','tax','total','refunds','net']));
     }
 
@@ -842,9 +854,10 @@ final class ReportService
     private static function r_profit_loss(string $f, string $t): array
     {
         $sale = self::q("SELECT COALESCE(SUM(o.grand_total),0) v, COALESCE(SUM(o.tax_amount),0) tax,
-                                COALESCE(SUM(o.discount_amount),0) disc
+                                COALESCE(SUM(o.discount_amount),0) disc,
+                                COALESCE(SUM(o.service_charge),0) svc, COALESCE(SUM(o.delivery_charge),0) dlv
                            FROM orders o WHERE " . self::billWhere(),
-                        [site_id(), $f, $t])[0] ?? ['v'=>0,'tax'=>0,'disc'=>0];
+                        [site_id(), $f, $t])[0] ?? ['v'=>0,'tax'=>0,'disc'=>0,'svc'=>0,'dlv'=>0];
 
         /* Cost of sales: bill ke waqt jo stock consume hua uski lagat. */
         $cost = self::q(
@@ -865,13 +878,16 @@ final class ReportService
         $rf = self::refundRows($f, $t, "COALESCE(SUM(r.total),0) v, COALESCE(SUM(r.tax_amount),0) tx", '');
         $refV = (float)($rf[0]['v'] ?? 0); $refTx = (float)($rf[0]['tx'] ?? 0);
         $sale['v'] = (float)$sale['v'] - $refV; $sale['tax'] = (float)$sale['tax'] - $refTx;
-        $net   = (float)$sale['v'] - (float)$sale['tax'];
+        /* V242 — Net sales mein service aur delivery charge bhi nahi. */
+        $net   = (float)$sale['v'] - (float)$sale['tax'] - (float)$sale['svc'] - (float)$sale['dlv'];
         $gross = $net - (float)$cost;
         $profit= $gross - (float)$exp;
 
         $rows = [
             ['line'=>'Sales (incl. tax, after refunds)', 'amount'=>(float)$sale['v']],
             ['line'=>'Less: sales tax',        'amount'=>-(float)$sale['tax']],
+            ['line'=>'Less: service charge',   'amount'=>-(float)$sale['svc']],
+            ['line'=>'Less: delivery charge',  'amount'=>-(float)$sale['dlv']],
             ['line'=>'Net sales',              'amount'=>$net],
             ['line'=>'Less: cost of sales',    'amount'=>-(float)$cost],
             ['line'=>'Gross profit',           'amount'=>$gross],
@@ -2024,4 +2040,4 @@ final class ReportService
     }
 }
 
-// build: V226 build 2026-12-09
+// build: V242 build 2026-12-30

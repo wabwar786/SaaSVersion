@@ -119,7 +119,15 @@ final class PageData {
      DATE(...)=? har dafa poori history parhta tha — 2 saal ke data par
      dashboard 2.1 second, aur shop PC par us dauran saare counters ruke. */
   $d0=$date.' 00:00:00'; $d1=date('Y-m-d',strtotime($date.' +1 day')).' 00:00:00';
-  $q=$p->prepare("SELECT COALESCE(SUM(grand_total),0) s,COUNT(*) c,COALESCE(SUM(subtotal),0) gross FROM orders WHERE site_id=? AND closed_at>=? AND closed_at<? AND order_status='CLOSED'");$q->execute([site_id(),$d0,$d1]);$a=$q->fetch();
+  $q=$p->prepare("SELECT COALESCE(SUM(grand_total),0) s,COUNT(*) c,COALESCE(SUM(subtotal),0) gross,
+                          COALESCE(SUM(tax_amount),0) tx,COALESCE(SUM(service_charge),0) svc,COALESCE(SUM(delivery_charge),0) dlv
+                     FROM orders WHERE site_id=? AND closed_at>=? AND closed_at<? AND order_status='CLOSED'");$q->execute([site_id(),$d0,$d1]);$a=$q->fetch();
+  /* V242 — NET SALE = Total - Tax - Service charge - Delivery charge - Refunds (reports jaisa). */
+  $rfV=0.0;$rfT=0.0;
+  try{ \Aio\Services\RefundService::ensureSchema();
+       $rq=$p->prepare("SELECT COALESCE(SUM(total),0) v,COALESCE(SUM(tax_amount),0) t FROM order_refunds WHERE site_id=? AND status='DONE' AND deleted_at IS NULL AND refunded_at>=? AND refunded_at<?");
+       $rq->execute([site_id(),$d0,$d1]);$rr=$rq->fetch();$rfV=(float)$rr['v'];$rfT=(float)$rr['t']; }catch(\Throwable $e){}
+  $a['s']=round((float)$a['s']-$rfV-((float)$a['tx']-$rfT)-(float)$a['svc']-(float)$a['dlv'],2);
   $cnt=function($sql,$args=[])use($p){$q=$p->prepare($sql);$q->execute($args);return (int)$q->fetchColumn();};
   $running=$cnt("SELECT COUNT(*) FROM orders WHERE site_id=? AND order_status='OPEN'",[site_id()]);/* V198 — sirf khule bill; void/cancel nahi */$preparing=$cnt("SELECT COUNT(*) FROM kitchen_tickets WHERE site_id=? AND ticket_status IN ('NEW','PREPARING')",[site_id()]);$ready=$cnt("SELECT COUNT(*) FROM kitchen_tickets WHERE site_id=? AND ticket_status='READY'",[site_id()]);$delayed=$cnt("SELECT COUNT(*) FROM kitchen_tickets WHERE site_id=? AND ticket_status IN ('NEW','PREPARING') AND TIMESTAMPDIFF(MINUTE,sent_at,NOW())>=18",[site_id()]);$online=$cnt("SELECT COUNT(*) FROM online_order_details WHERE site_id=? AND acceptance_status='PENDING'",[site_id()]);$riders=$cnt("SELECT COUNT(*) FROM riders WHERE site_id=? AND status IN ('ON_DELIVERY','ON ROAD','ON_DELIVERY')",[site_id()]);$tables=$cnt("SELECT COUNT(*) FROM dining_tables WHERE site_id=? AND is_active=1",[site_id()]);$occ=$cnt("SELECT COUNT(DISTINCT o.table_id) FROM orders o JOIN dining_tables dt ON dt.id=o.table_id WHERE o.site_id=? AND o.order_status='OPEN' AND dt.is_active=1",[site_id()])/* V198 — khule bill se, purane status khane se nahi */;
   $pay=['cash'=>0,'card'=>0,'raast'=>0,'walletBank'=>0];$pq=$p->prepare("SELECT pm.code,pm.method_type,SUM(py.amount) amount FROM payments py JOIN payment_methods pm ON pm.id=py.payment_method_id WHERE py.site_id=? AND py.paid_at>=? AND py.paid_at<? AND py.status='COMPLETED' GROUP BY pm.code,pm.method_type");$pq->execute([site_id(),$d0,$d1]);foreach($pq->fetchAll() as $x){$code=strtoupper($x['code']);$amt=(float)$x['amount'];if($code==='CASH')$pay['cash']+=$amt;elseif($code==='CARD')$pay['card']+=$amt;elseif($code==='RAAST')$pay['raast']+=$amt;else$pay['walletBank']+=$amt;}
@@ -269,7 +277,9 @@ final class PageData {
      "kya version chal raha hai?" ka jawab GHALAT milta tha. Ab `VERSION`
      file se seedha aata hai. */
   $build=trim((string)@file_get_contents(\dirname(__DIR__,2).'/VERSION'));
-  return ['products'=>$products,'printers'=>$printers,'categories'=>$cats,'customers'=>$customers,'tables'=>$tables,'shift'=>$shift,'shiftBills'=>$shiftBills,'build'=>$build,'nextBill'=>self::billPrefix().str_pad((string)self::nextBill(),4,'0',STR_PAD_LEFT)]; }
+  /* V242 — KOT ek parchi ya department-wise (Printers & Devices). */
+  try{ $kotStyle=(string)(\Aio\Services\PrinterService::printSettings()['kot_style']??''); }catch(\Throwable $e){ $kotStyle=''; }
+  return ['products'=>$products,'printers'=>$printers,'categories'=>$cats,'customers'=>$customers,'tables'=>$tables,'shift'=>$shift,'shiftBills'=>$shiftBills,'build'=>$build,'kotStyle'=>$kotStyle,'nextBill'=>self::billPrefix().str_pad((string)self::nextBill(),4,'0',STR_PAD_LEFT)]; }
  /**
   * V189 — kisi bhi ek din ke BAND bill, duplicate ki fehrist ke liye.
   *
@@ -438,4 +448,4 @@ final class PageData {
  private static function modeLabel(string $m):string{return ['DINE_IN'=>'Dine In','TAKEAWAY'=>'Takeaway','DELIVERY'=>'Home Delivery'][$m]??$m;}
 }
 
-// build: V221 build 2026-12-03
+// build: V242 build 2026-12-30
